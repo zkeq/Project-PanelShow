@@ -22,6 +22,7 @@ from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, StringConstraints
 import auth
 import db
 import notifications
+import workspace
 from cos_client import CosConfigError, CosUploadError, build_cos_key, cos_upload_matches, public_cos_url, sign_cos_upload
 
 KEY_TTL = 7 * 24 * 60 * 60
@@ -497,6 +498,8 @@ async def complete_asset(
             "SELECT * FROM agent_assets WHERE id = ? AND key_id = ? AND cos_key IS NOT NULL",
             (asset_id, key["id"]),
         ).fetchone()
+        if asset is not None and workspace.media_deleted(connection, key["site"], asset["path"]):
+            raise HTTPException(410, "图片已删除")
     if asset is None:
         raise HTTPException(404, "图片上传记录不存在")
     if not asset["verified"]:
@@ -507,8 +510,13 @@ async def complete_asset(
         if not matches:
             raise HTTPException(409, "COS 图片尚未上传或大小与类型不符")
         with db.project_write() as connection:
-            authorized_key(connection, credentials.credentials)
-            connection.execute("UPDATE agent_assets SET verified = 1 WHERE id = ?", (asset_id,))
+            current_key = authorized_key(connection, credentials.credentials)
+            updated = connection.execute("UPDATE agent_assets SET verified = 1 WHERE id = ? AND verified = 0", (asset_id,))
+            if updated.rowcount:
+                workspace.initialize(connection)
+                workspace.register_image(connection, current_key["site"], asset_id, asset["path"], asset["content_type"],
+                                         asset["byte_count"], "agent-projects", workspace.now(), cos_key=asset["cos_key"])
+                workspace.record(connection, current_key["site"], "media", "upload", asset_id, "agent")
     return {"asset_id": asset_id}
 
 
@@ -620,12 +628,13 @@ async def publish(
         ):
             raise HTTPException(422, f"创建作品需要名称、简介、正文、至少一个亮点和 {OVERVIEW_SIZE} 项概览")
         asset_paths = {}
+        deleted_assets = workspace.deleted_media_urls(connection, site)
         redirects = db.read_json("_system", "agent_cos_redirects.json")
         for asset in connection.execute(
             "SELECT id, path, cos_key FROM agent_assets WHERE key_id = ? AND verified = 1", (key["id"],)
         ):
             url = asset["path"] if asset["cos_key"] else redirects.get(asset["path"])
-            if url:
+            if url and url not in deleted_assets:
                 asset_paths[asset["id"]] = url
         fields, used_assets = project_fields(payload, asset_paths)
         if not fields:
@@ -661,6 +670,7 @@ async def publish(
             db.write_json(site, "projects.json", projects)
 
         result = {"project_id": project_id, "url": public_url(site, project_id), "operation": "update" if target else "create"}
+        workspace.record(connection, site, "project", result["operation"], project.get("name") or project_id, "agent")
         serialized_result = json.dumps(result)
         connection.execute(
             "INSERT INTO agent_submissions VALUES (?, ?, ?, ?)",

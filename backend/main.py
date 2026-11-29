@@ -35,11 +35,13 @@ import json
 import auth
 import db
 import notifications
+import workspace
 from agent_publish import router as agent_publish_router
 from db import parse_order_value
 
 app = FastAPI(title="极简JSON后端", version="2.0.0")
 app.include_router(agent_publish_router)
+app.include_router(workspace.router)
 
 
 class ProjectResponseCompression:
@@ -411,7 +413,11 @@ async def rename_user(
             raise HTTPException(status_code=403, detail="只能重命名自己绑定的用户名")
 
     try:
-        db.rename_user(username, new_username)
+        with db.project_write() as connection:
+            workspace.initialize(connection)
+            workspace.import_history(connection, username)
+            db.rename_user(username, new_username)
+            workspace.rename_site(connection, username, new_username)
 
         # 更新绑定关系
         if current_user["auth_type"] == "admin":
@@ -437,7 +443,9 @@ async def delete_user(
     current_user: dict = Depends(auth.require_admin)
 ):
     """删除用户（管理员）"""
-    db.delete_user(username)
+    with db.project_write() as connection:
+        db.delete_user(username)
+        workspace.delete_site(connection, username)
     return {"message": f"用户 {username} 已删除"}
 
 
@@ -466,7 +474,7 @@ async def create_project(
     check_bound_username(current_user, username)
     validate_project_hidden(data)
 
-    with db.project_write():
+    with db.project_write() as connection:
         projects = db.read_json(username, "projects.json")
 
         # ID 处理：优先使用用户提供的 ID，否则生成新 ID
@@ -490,6 +498,7 @@ async def create_project(
         projects.append(data)
 
         db.write_json(username, "projects.json", projects)
+        workspace.record(connection, username, "project", "create", data.get("name") or data.get("id"))
     asyncio.create_task(notifications.notify_project_created(username, data))
 
     return {"message": "项目创建成功", "data": data}
@@ -576,7 +585,7 @@ async def update_tech_stack_configuration(
 
     check_bound_username(current_user, username)
 
-    with db.project_write():
+    with db.project_write() as connection:
         projects = get_user_projects_and_ids(username)
         valid_project_ids = extract_valid_project_ids(projects)
 
@@ -590,6 +599,7 @@ async def update_tech_stack_configuration(
             "updatedAt": normalized.get("updatedAt"),
         }
         db.write_json(username, "settings_techStacks.json", data_to_save)
+        workspace.record(connection, username, "settings", "update", "技术栈分类")
 
         update_project_tech_stacks(username, projects, normalized_assignments)
 
@@ -663,7 +673,7 @@ async def update_project(
     check_bound_username(current_user, username)
     validate_project_hidden(data)
 
-    with db.project_write():
+    with db.project_write() as connection:
         projects = db.read_json(username, "projects.json")
         project_index = next((i for i, p in enumerate(projects) if p.get("id") == project_id), None)
 
@@ -693,6 +703,7 @@ async def update_project(
         projects[project_index] = data
 
         db.write_json(username, "projects.json", projects)
+        workspace.record(connection, username, "project", "update", data.get("name") or final_id)
     asyncio.create_task(notifications.notify_project_updated(username, data))
     return {"message": "项目更新成功", "data": data}
 
@@ -707,8 +718,9 @@ async def delete_project(
     # 检查绑定的用户名
     check_bound_username(current_user, username)
 
-    with db.project_write():
+    with db.project_write() as connection:
         projects = db.read_json(username, "projects.json")
+        removed = next((p for p in projects if p.get("id") == project_id), None)
         projects = [p for p in projects if p.get("id") != project_id]
 
         for index, project in enumerate(projects):
@@ -716,6 +728,8 @@ async def delete_project(
                 project["order"] = index
 
         db.write_json(username, "projects.json", projects)
+        if removed:
+            workspace.record(connection, username, "project", "delete", removed.get("name") or project_id)
     return {"message": "项目删除成功"}
 
 
@@ -760,7 +774,7 @@ async def reorder_projects(
     if not sanitized:
         raise HTTPException(status_code=400, detail="未提供有效的项目ID")
 
-    with db.project_write():
+    with db.project_write() as connection:
         projects = db.read_json(username, "projects.json")
         project_map: Dict[str, Dict[str, Any]] = {
             project.get("id"): project
@@ -797,6 +811,7 @@ async def reorder_projects(
             ordered_projects.append(project)
 
         db.write_json(username, "projects.json", ordered_projects)
+        workspace.record(connection, username, "project", "reorder", "作品展示顺序")
     return {"success": True, "data": ordered_projects}
 
 
@@ -892,6 +907,7 @@ async def create_timeline(
     timeline.append(data)
 
     db.write_json(username, "timeline.json", timeline)
+    workspace.record_change(username, "timeline", "create", workspace.timeline_label(data))
     asyncio.create_task(notifications.notify_timeline_created(username, data))
 
     return {"message": "时间线创建成功", "data": data}
@@ -941,6 +957,7 @@ async def update_timeline(
                 updated_item["likes"] = item.get("likes", 0)
             timeline[index] = updated_item
             db.write_json(username, "timeline.json", timeline)
+            workspace.record_change(username, "timeline", "update", workspace.timeline_label(updated_item))
             asyncio.create_task(notifications.notify_timeline_updated(username, updated_item))
             return {"message": "时间线更新成功", "data": updated_item}
 
@@ -974,9 +991,12 @@ async def delete_timeline(
     check_bound_username(current_user, username)
 
     timeline = db.read_json(username, "timeline.json")
+    removed = next((t for t in timeline if t.get("id") == timeline_id), None)
     timeline = [t for t in timeline if t.get("id") != timeline_id]
 
     db.write_json(username, "timeline.json", timeline)
+    if removed:
+        workspace.record_change(username, "timeline", "delete", workspace.timeline_label(removed))
     return {"message": "时间线删除成功"}
 
 
@@ -1020,6 +1040,7 @@ async def update_profile_section(
 
     # 保存
     db.write_json(username, "profile.json", profile_data)
+    workspace.record_change(username, "settings", "update", section)
 
     return {"message": f"{section} 更新成功", "data": data}
 
@@ -1116,6 +1137,7 @@ async def update_settings_by_type(
 
     # 保存到指定类型的设置文件（支持任意JSON类型）
     db.write_json(username, f"settings_{setting_type}.json", data)
+    workspace.record_change(username, "settings", "update", setting_type)
 
     return {"message": f"设置 {setting_type} 更新成功", "data": data}
 
@@ -1143,9 +1165,7 @@ async def upload_image(
     if file_size > max_size_bytes:
         raise HTTPException(status_code=400, detail="文件大小不能超过 100MB")
 
-    original_suffix = FilePath(str(file.filename)).suffix if file.filename else ""
-    fallback_suffix = ALLOWED_IMAGE_TYPES[file.content_type]
-    file_extension = original_suffix or fallback_suffix
+    file_extension = ALLOWED_IMAGE_TYPES[file.content_type]
 
     unique_name = f"{uuid.uuid4().hex}{file_extension}"
     raw_category = category.strip()
@@ -1162,17 +1182,28 @@ async def upload_image(
 
     relative_url = f"/uploads/{username}/{safe_category}/{unique_name}"
 
-    try:
-        cos_key = build_cos_key(username, safe_category, unique_name)
-        cos_url = upload_file_to_cos(
-            local_path=str(destination),
-            key=cos_key,
-            content_type=file.content_type,
-        )
-    except CosConfigError as exc:
-        raise HTTPException(status_code=500, detail=f"COS 配置错误: {exc}")
-    except CosUploadError as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+    cos_key = None
+    if workspace.allow_local_upload():
+        cos_url = relative_url
+    else:
+        try:
+            cos_key = build_cos_key(username, safe_category, unique_name)
+            cos_url = upload_file_to_cos(
+                local_path=str(destination),
+                key=cos_key,
+                content_type=file.content_type,
+            )
+        except CosConfigError as exc:
+            raise HTTPException(status_code=500, detail=f"COS 配置错误: {exc}")
+        except CosUploadError as exc:
+            raise HTTPException(status_code=500, detail=str(exc))
+
+    with db.project_write() as connection:
+        workspace.initialize(connection)
+        media_type = "image/jpeg" if file.content_type == "image/jpg" else file.content_type
+        workspace.register_image(connection, username, file.filename or unique_name, cos_url, media_type,
+                                 file_size, safe_category, workspace.now(), cos_key=cos_key, local_url=relative_url)
+        workspace.record(connection, username, "media", "upload", file.filename or unique_name)
 
     upload_stats = notifications.record_image_upload(
         username=username,

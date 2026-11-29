@@ -155,6 +155,10 @@ async def _post_notification(text: str, touid: Optional[str] = None) -> None:
         logger.error("Failed to send notification to %s: %s", NOTIFICATION_ENDPOINT, exc)
 
 
+def uploads_for_user(username: str) -> list[dict]:
+    return [item for item in _load_upload_log() if item.get("username") == username]
+
+
 def record_image_upload(
     *,
     username: str,

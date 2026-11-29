@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Optional
+from urllib.parse import unquote, urlsplit
 
 import yaml
 from qcloud_cos import CosConfig, CosS3Client, CosServiceError, CosClientError
@@ -135,3 +136,32 @@ def cos_upload_matches(key: str, content_type: str, size: int) -> bool:
     headers = {name.lower(): value for name, value in metadata.items()}
     return headers.get("content-type") == content_type and headers.get("content-length") == str(size)
 
+
+
+def cos_key_from_url(url: str) -> str | None:
+    """Recover a historical object key from one of the configured COS endpoints."""
+    candidate = urlsplit(url)
+    settings = _load_settings()
+    for base in (settings.get("public_base_url"), settings.get("bucket_base_url")):
+        if not base:
+            continue
+        origin = urlsplit(base)
+        prefix = unquote(origin.path).rstrip("/") + "/"
+        path = unquote(candidate.path)
+        if candidate.scheme != origin.scheme or candidate.netloc.lower() != origin.netloc.lower():
+            continue
+        if path.startswith(prefix):
+            key = path[len(prefix):]
+            if key and all(part not in {"", ".", ".."} for part in key.split("/")) and "\\" not in key:
+                return key
+    return None
+
+
+def delete_cos_object(key: str) -> None:
+    try:
+        _get_client().delete_object(Bucket=_load_settings()["bucket"], Key=key)
+    except CosServiceError as exc:
+        if str(exc.get_status_code()) != "404":
+            raise CosUploadError("无法删除 COS 对象") from exc
+    except CosClientError as exc:
+        raise CosUploadError("无法删除 COS 对象") from exc
