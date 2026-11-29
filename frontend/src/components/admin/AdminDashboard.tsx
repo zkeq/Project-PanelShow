@@ -25,6 +25,7 @@ const tabs: { key: Visibility; label: string }[] = [
   { key: 'all', label: '全部作品' }, { key: 'public', label: '已公开' },
   { key: 'draft', label: '草稿' }, { key: 'hidden', label: '已隐藏' },
 ];
+const projectTints = ['blue', 'purple', 'emerald', 'orange', 'cyan', 'indigo'] as const;
 const dateValue = (value: string) => Date.parse(value) || 0;
 
 function imageFor(project: Project) {
@@ -40,11 +41,12 @@ function ProjectImage({ src, sizes }: { src: string; sizes: string }) {
 
 interface SortableCardProps {
   project: Project;
+  tint: (typeof projectTints)[number];
   disabled: boolean;
   children: (handle: ReactNode) => ReactNode;
 }
 
-function SortableProjectCard({ project, disabled, children }: SortableCardProps) {
+function SortableProjectCard({ project, tint, disabled, children }: SortableCardProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: project.id, disabled });
   const handle = (
     <Button
@@ -66,6 +68,7 @@ function SortableProjectCard({ project, disabled, children }: SortableCardProps)
   return <article
     ref={setNodeRef}
     className={cn(styles.panel, styles.projectCard, !disabled && styles.sortableCard, isDragging && styles.dropPlaceholder)}
+    data-project-tint={tint}
     data-drop-placeholder={isDragging || undefined}
     style={{ transform: CSS.Translate.toString(transform), transition }}
     onDragStart={event => event.preventDefault()}
@@ -145,7 +148,8 @@ export function AdminDashboard() {
     return filtered;
   }, [items, visibility, category, needle, sort]);
 
-  const draggedProject = items.find(item => item.id === draggedId);
+  const draggedIndex = items.findIndex(item => item.id === draggedId);
+  const draggedProject = items[draggedIndex];
 
   if (!username) return null;
   const site = getPortfolioSiteUrl(username, origin);
@@ -289,7 +293,7 @@ export function AdminDashboard() {
           const edit = '/admin/projects/' + encodeURIComponent(project.id) + '/edit';
           const publicUrl = pathBased + '/' + encodeURIComponent(project.id);
           const index = items.findIndex(item => item.id === project.id);
-          return <SortableProjectCard key={project.id} project={project} disabled={busy || !token || projects.length < 2}>{handle => <>
+          return <SortableProjectCard key={project.id} project={project} tint={projectTints[index % projectTints.length]} disabled={busy || !token || projects.length < 2}>{handle => <>
             <Link href={edit} className={styles.cover} aria-label={'编辑 ' + project.name}><ProjectImage key={imageFor(project)} src={imageFor(project)} sizes="(max-width: 650px) 50vw, 280px" /></Link>
             <div className="min-w-0">
               <div className="flex items-start gap-1 px-0.5 pt-2">
@@ -336,7 +340,7 @@ export function AdminDashboard() {
         </SortableContext>
         <DragOverlay dropAnimation={null}>
           {draggedProject && <div aria-hidden="true" className={view === 'list' ? styles.projectList : undefined}>
-            <div className={cn(styles.panel, styles.projectCard, styles.draggingCard)}>
+            <div className={cn(styles.panel, styles.projectCard, styles.draggingCard)} data-project-tint={projectTints[draggedIndex % projectTints.length]}>
               <span className={styles.cover}><ProjectImage src={imageFor(draggedProject)} sizes="280px" /></span>
               <div className="min-w-0 px-1 pt-2">
                 <p className="break-words font-semibold">{draggedProject.name}</p>
