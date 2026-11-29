@@ -46,6 +46,7 @@ if (configuredApiOrigin) {
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  ...(process.env.PANELSHOW_ADMIN_PREVIEW === "1" && { devIndicators: false as const }),
   skipTrailingSlashRedirect: true,
   skipMiddlewareUrlNormalize: true,
   images: {

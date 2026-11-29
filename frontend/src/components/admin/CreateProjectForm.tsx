@@ -1,6 +1,7 @@
 'use client';
 
-import Link from 'next/link';
+import { AgentWorkspaceCard, WorkspaceHeading } from './WorkspaceUI';
+import workspace from './AdminWorkspace.module.css';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -30,7 +31,6 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useRouter } from 'next/navigation';
 import {
-  Bot,
   EyeOff,
   Monitor,
   Smartphone,
@@ -975,35 +975,18 @@ export function CreateProjectForm({ mode = 'create', projectId }: CreateProjectF
     }
   };
 
-  const pageTitle = isEditMode ? '编辑作品集' : '创建新作品集';
+  const pageTitle = isEditMode ? '编辑作品' : '新建作品';
   const pageSubtitle = isEditMode
     ? '更新作品的详细信息，并保持展示内容最新。'
     : '完善作品集信息，以便在前端页面完整展示。';
   const submitButtonLabel = isEditMode ? '更新作品集' : '创建作品集';
   const submitButtonLoadingLabel = isEditMode ? '更新中…' : '创建中…';
   const agentHref = isEditMode && projectId ? `/admin/agent?project=${encodeURIComponent(projectId)}` : '/admin/agent';
-  const agentBanner = !projectError && (
-    <aside
-      aria-label="Agent 发布提示"
-      data-tour="agent-publishing"
-      className="flex flex-col gap-3 rounded-lg border border-primary/20 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between"
-    >
-      <div className="flex min-w-0 items-start gap-3">
-        <Bot aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
-        <div className="space-y-1">
-          <p className="text-sm font-semibold">{isEditMode ? '用 Agent 更新此作品' : '用 Agent 发布新作品'}</p>
-          <p className="text-sm text-muted-foreground">{isEditMode ? '更新沿用你的 Agent SK。工作台会把此作品的项目 ID 填进提示词。' : '把工作台里的提示词交给能访问项目仓库的 Agent，它会整理作品说明和素材并提交。'}</p>
-        </div>
-      </div>
-      <Button asChild size="sm" className="shrink-0 self-start sm:self-auto">
-        <Link href={agentHref} prefetch={false}>{isEditMode ? '打开 Agent 更新工作台' : '打开 Agent 工作台'}</Link>
-      </Button>
-    </aside>
-  );
+  const agentBanner = !projectError && <AgentWorkspaceCard href={agentHref} title={isEditMode ? '用 Agent 更新此作品' : '用 Agent 发布新作品'} description={isEditMode ? '工作台会将当前作品 ID 填进提示词。' : '复制提示词，让 Agent 从项目仓库整理作品并发布。'} />;
 
   if (isEditMode && projectLoading) {
     return (
-      <div className="container mx-auto py-8 px-4 max-w-4xl space-y-6">
+      <div className={workspace.sectionFrame + ' ' + workspace.workspaceForm}>
         <div className="space-y-2">
           <h1 className="text-3xl font-semibold text-foreground">{pageTitle}</h1>
           <p className="text-sm text-muted-foreground">正在加载项目数据，请稍候...</p>
@@ -1017,13 +1000,10 @@ export function CreateProjectForm({ mode = 'create', projectId }: CreateProjectF
   }
 
   return (
-    <div className="container mx-auto py-8 px-4 max-w-6xl space-y-8 relative z-10">
-      <div className="space-y-2">
-        <h1 className="text-3xl font-semibold text-foreground">{pageTitle}</h1>
-        <p className="text-sm text-muted-foreground">{pageSubtitle}</p>
-      </div>
+    <div className={workspace.sectionFrame + ' ' + workspace.workspaceForm}>
+      <WorkspaceHeading title={pageTitle} description={pageSubtitle} />
 
-      {agentBanner}
+      <div className="mb-6">{agentBanner}</div>
 
       {settingsLoading && (
         <div className="rounded-md border border-dashed border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
@@ -1055,7 +1035,7 @@ export function CreateProjectForm({ mode = 'create', projectId }: CreateProjectF
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-8">
+      <form onSubmit={handleSubmit} className="mt-5 space-y-5">
         {/* 作品信息 */}
         <Card data-tour="basic-info">
           <CardHeader>

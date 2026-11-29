@@ -1,6 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AdminTimeline } from '@/components/admin/AdminTimeline';
+import { WorkspaceHeading } from '@/components/admin/WorkspaceUI';
+import styles from '@/components/admin/AdminWorkspace.module.css';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Card,
   CardContent,
@@ -230,7 +233,7 @@ const normalizeProjectOption = (value: unknown, index: number): ProjectOption | 
   return { id, name, description };
 };
 
-export default function AdminDynamicPage() {
+function DynamicEditor() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1279,7 +1282,7 @@ export default function AdminDynamicPage() {
         clearTimeout(redirectTimeoutRef.current);
       }
       redirectTimeoutRef.current = setTimeout(() => {
-        router.push('/admin');
+        router.push('/admin/dynamic');
       }, 1200);
     } catch (error) {
       const message = error instanceof Error ? error.message : '提交失败，请稍后重试。';
@@ -1320,12 +1323,8 @@ export default function AdminDynamicPage() {
     : '记录项目的每一次重要更新，支持类型、标签、图文与链接的完整配置。';
 
   return (
-    <div className="container relative z-10 mx-auto max-w-6xl space-y-8 px-4 py-10">
-      <header className="space-y-1">
-        <p className="text-sm font-medium text-primary/80">发布动态</p>
-        <h1 className="text-3xl font-semibold tracking-tight">{pageTitle}</h1>
-        <p className="text-muted-foreground">{pageSubtitle}</p>
-      </header>
+    <div className={styles.sectionFrame + ' ' + styles.workspaceForm}>
+      <WorkspaceHeading title={pageTitle} description={pageSubtitle} />
 
       <form className="space-y-8" onSubmit={handleSubmit}>
         {settingsLoading && (
@@ -1587,4 +1586,13 @@ export default function AdminDynamicPage() {
       {statusToast && <StatusToast status={statusToast} onClose={() => setStatusToast(null)} />}
     </div>
   );
+}
+
+function DynamicRoute() {
+  const query = useSearchParams();
+  return query.has('id') || query.has('compose') ? <DynamicEditor /> : <AdminTimeline />;
+}
+
+export default function AdminDynamicPage() {
+  return <Suspense fallback={<p className="text-sm text-muted-foreground">正在加载动态…</p>}><DynamicRoute /></Suspense>;
 }

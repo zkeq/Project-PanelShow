@@ -727,3 +727,74 @@ export function likeTimeline(username: string, timelineId: string) {
     method: 'POST'
   });
 }
+
+
+export interface WorkspaceMedia {
+  id: string;
+  name: string;
+  url: string;
+  content_type: string;
+  size: number;
+  category: string;
+  created_at: string;
+  archived: boolean;
+}
+
+export interface WorkspaceActivity {
+  id: number;
+  kind: 'project' | 'timeline' | 'media' | 'settings';
+  action: string;
+  label: string;
+  source: 'dashboard' | 'agent';
+  created_at: string;
+}
+
+interface WorkspacePage<T> { data: T[]; next: number | null }
+
+function workspacePath(username: string) {
+  return '/api/admin/' + encodeURIComponent(username);
+}
+
+export function fetchWorkspaceActivity(username: string, token: string,
+  options: { kind?: WorkspaceActivity['kind']; before?: number; limit?: number; signal?: AbortSignal } = {}) {
+  const params = new URLSearchParams();
+  if (options.kind) params.set('kind', options.kind);
+  if (options.before) params.set('before', String(options.before));
+  if (options.limit) params.set('limit', String(options.limit));
+  return request<WorkspacePage<WorkspaceActivity>>(workspacePath(username) + '/activity?' + params, { token, signal: options.signal, cache: 'no-store' });
+}
+
+export function fetchWorkspaceMedia(username: string, token: string,
+  options: { archived: boolean; query: string; offset?: number; signal?: AbortSignal }) {
+  const params = new URLSearchParams({ archived: String(options.archived), q: options.query });
+  if (options.offset) params.set('offset', String(options.offset));
+  return request<WorkspacePage<WorkspaceMedia>>(workspacePath(username) + '/media?' + params, { token, signal: options.signal, cache: 'no-store' });
+}
+
+export function updateWorkspaceMedia(username: string, token: string, id: string,
+  fields: { name?: string; archived?: boolean }) {
+  return request<{ data: WorkspaceMedia }>(workspacePath(username) + '/media/' + encodeURIComponent(id),
+    { token, method: 'PATCH', body: JSON.stringify(fields) });
+}
+
+export function deleteWorkspaceMedia(username: string, token: string, id: string) {
+  return request<void>(workspacePath(username) + '/media/' + encodeURIComponent(id), { token, method: 'DELETE' });
+}
+
+export async function uploadWorkspaceMedia(username: string, token: string, file: File) {
+  const path = workspacePath(username) + '/media';
+  const reservation = await request<{ asset_id: string; upload: { url: string; headers: Record<string, string>; local: boolean } }>(path,
+    { token, method: 'POST', body: JSON.stringify({ name: file.name, size: file.size, content_type: file.type }) });
+  const { asset_id, upload } = reservation;
+  if (upload.local) return request<{ data: WorkspaceMedia }>(upload.url, { token, method: 'PUT', body: file });
+  const headers = new Headers(upload.headers);
+  // The browser supplies the exact Blob length used to sign the COS request.
+  headers.delete('Content-Length');
+  const response = await fetch(upload.url, { method: 'PUT', headers, body: file });
+  if (!response.ok) throw new Error('COS 上传失败（' + response.status + '）');
+  return request<{ data: WorkspaceMedia }>(path + '/' + encodeURIComponent(asset_id) + '/complete', { token, method: 'POST' });
+}
+
+export function resolveUploadedAssetUrl(url: string) {
+  return url.startsWith('/uploads/') ? API_BASE_URL + url : url;
+}

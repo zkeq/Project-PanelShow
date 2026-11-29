@@ -1,80 +1,48 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
-import { useAuthStore } from "@/store/useAuthStore";
+import { useEffect, useState, type ReactNode } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { Loader2 } from 'lucide-react';
+import { useAuthStore } from '@/store/useAuthStore';
 
-interface AdminGuardProps {
-  children: React.ReactNode;
-}
-
-export function AdminGuard({ children }: AdminGuardProps) {
+export function AdminGuard({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-
-  const token = useAuthStore((state) => state.token);
-  const user = useAuthStore((state) => state.user);
-  const hydrated = useAuthStore((state) => state.hydrated);
-  const fetchUser = useAuthStore((state) => state.fetchUser);
-  const error = useAuthStore((state) => state.error);
-
-  const [ready, setReady] = useState(false);
-  const hasRequestedUser = useRef(false);
-
-  const isWelcomePage = pathname.startsWith("/admin/welcome");
+  const token = useAuthStore(state => state.token);
+  const user = useAuthStore(state => state.user);
+  const hydrated = useAuthStore(state => state.hydrated);
+  const fetchUser = useAuthStore(state => state.fetchUser);
+  const logout = useAuthStore(state => state.logout);
+  const [verifiedToken, setVerifiedToken] = useState<string | null>(null);
+  const isWelcomePage = pathname === '/admin/welcome';
+  const verified = hydrated && Boolean(token) && verifiedToken === token;
 
   useEffect(() => {
     if (!hydrated) return;
-
     if (!token) {
-      hasRequestedUser.current = false;
-      router.replace("/admin/login");
+      router.replace('/admin/login');
       return;
     }
-
-    if (!hasRequestedUser.current) {
-      hasRequestedUser.current = true;
-      void fetchUser().catch(() => {
-        hasRequestedUser.current = false;
-        router.replace("/admin/login");
-      });
-      return;
-    }
-
-    if (!user) {
-      return;
-    }
-
-    if (!user.bound_username) {
-      if (!isWelcomePage) {
-        router.replace("/admin/welcome");
-        return;
+    let active = true;
+    void fetchUser().then(() => {
+      if (active) setVerifiedToken(token);
+    }).catch(() => {
+      if (active) {
+        logout();
+        router.replace('/admin/login');
       }
-      setReady(true);
-      return;
-    }
-
-    setReady(true);
-  }, [hydrated, token, user, fetchUser, router, isWelcomePage]);
+    });
+    return () => { active = false; };
+  }, [hydrated, token, fetchUser, logout, router]);
 
   useEffect(() => {
-    if (!hydrated) return;
-    if (!token) return;
-    if (ready) return;
+    if (verified && user && !user.bound_username && !isWelcomePage) router.replace('/admin/welcome');
+  }, [verified, user, isWelcomePage, router]);
 
-    if (hasRequestedUser.current && !user && error) {
-      router.replace("/admin/login");
-    }
-  }, [hydrated, token, ready, user, error, router]);
-
-  if (!hydrated || !ready) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-10 w-10 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
+  if (!verified || !user || (!user.bound_username && !isWelcomePage)) return (
+    <div className="flex min-h-screen items-center justify-center" role="status" aria-label="正在确认登录状态">
+      <Loader2 className="size-8 animate-spin text-muted-foreground" />
+    </div>
+  );
   return <>{children}</>;
 }

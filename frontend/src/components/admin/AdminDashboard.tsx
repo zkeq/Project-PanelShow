@@ -1,780 +1,359 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Card, CardHeader, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import {
-  ArrowUpRight,
-  Bot,
-  Check,
-  Plus,
-  Search,
-  BarChart3,
-  Calendar,
-  Clock,
-  Copy,
-  Link2,
-  Users,
-  Loader2,
-  Globe2,
-  Sparkles,
-} from 'lucide-react';
+import { closestCenter, DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { arrayMove, rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import Image from 'next/image';
 import Link from 'next/link';
-import { cn } from '@/lib/utils';
-import { readProjectValueApi } from '@/lib/project-info';
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, Check, ChevronDown, Clock3, Copy, Ellipsis, Eye, EyeOff, GripVertical, ImageIcon, LayoutGrid, List, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { deleteProject, fetchProject, fetchProjects, fetchWorkspaceActivity, reorderProjects, resolveUploadedAssetUrl, updateProject, type WorkspaceActivity } from '@/lib/api';
 import { CANONICAL_SITE_ORIGIN, getPathBasedPortfolioUrl, getPortfolioSiteUrl } from '@/lib/site-domain';
-import { useGlobalStore } from '@/store/useGlobalStore';
+import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/useAuthStore';
-import { useTourStore } from '@/components/admin/tour/useTourStore';
-import { AgentOnboardingCard } from './AgentPublishing';
-import { ProjectManagementList } from './ProjectManagementList';
-import { TimelineManagementList } from './TimelineManagementList';
-import { SearchAndFilter } from './SearchAndFilter';
-import { useRouter } from 'next/navigation';
-import { fetchProjectStats, fetchProjects, fetchTimeline } from '@/lib/api';
-import type { Project, TimelineItem } from '@/types/store';
-import type { ProjectStatsResponse } from '@/lib/api';
+import type { Project } from '@/types/store';
+import { useAdminSearch } from './AdminWorkspace';
+import { AgentWorkspaceCard, WorkspaceHeading } from './WorkspaceUI';
+import { FALLBACK_PREVIEW_IMAGE, mapProjectFromApi } from './admin-records';
+import { describeActivity, formatWorkspaceDate } from './workspace-format';
+import styles from './AdminWorkspace.module.css';
 
-const DEFAULT_THEME = {
-  primary: 'from-blue-600 to-purple-600',
-  secondary: 'from-blue-50 to-purple-50',
-  background: 'bg-gradient-to-br from-blue-50/40 to-purple-50/40',
-  text: 'text-blue-700',
-  border: 'border-blue-200',
-} as const;
+type Visibility = 'all' | 'public' | 'draft' | 'hidden';
+const tabs: { key: Visibility; label: string }[] = [
+  { key: 'all', label: '全部作品' }, { key: 'public', label: '已公开' },
+  { key: 'draft', label: '草稿' }, { key: 'hidden', label: '已隐藏' },
+];
+const dateValue = (value: string) => Date.parse(value) || 0;
 
-const FALLBACK_PREVIEW_IMAGE = '/Snipaste_2025-08-23_22-52-13.png';
-const FALLBACK_AVATAR = 'https://avatars.githubusercontent.com/u/62864752';
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
-
-const pickString = (value: unknown, fallback = ''): string =>
-  typeof value === 'string' && value.trim().length > 0 ? value : fallback;
-
-const pickNumber = (value: unknown, fallback = 0): number => {
-  const num = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(num) ? num : fallback;
-};
-
-const normalizeImageSrc = (value: string | undefined | null, fallback = FALLBACK_PREVIEW_IMAGE): string => {
-  if (!value) return fallback;
-  const trimmed = value.trim();
-  if (!trimmed) return fallback;
-  if (trimmed.startsWith('data:')) return trimmed;
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) return trimmed;
-  if (trimmed.startsWith('/')) return trimmed;
-  return `/${trimmed.replace(/^\/+/, '')}`;
-};
-
-const mapProjectFromApi = (raw: unknown, fallbackIndex = 0): Project => {
-  if (!isRecord(raw)) {
-    return {
-      id: `${Date.now()}`,
-      name: '未命名项目',
-      description: '暂无项目描述',
-      status: 'active',
-      category: 'general',
-      previewImage: FALLBACK_PREVIEW_IMAGE,
-      updatedAt: new Date().toISOString().split('T')[0],
-      attributes: [],
-      themeColor: { ...DEFAULT_THEME },
-    };
-  }
-
-  const allowedStatuses = new Set<Project['status']>(['active', 'maintained', 'completed', 'building']);
-  const rawStatus = pickString(raw['status'], 'active').toLowerCase();
-
-  // 支持对象格式的 status
-  let statusValue = rawStatus;
-  if (isRecord(raw['status'])) {
-    statusValue = pickString(raw['status']['id'], 'active').toLowerCase();
-  }
-
-  const status = allowedStatuses.has(statusValue as Project['status'])
-    ? (statusValue as Project['status'])
-    : statusValue === 'archived'
-      ? 'completed'
-      : 'active';
-
-  const themeCandidate = isRecord(raw['themeColor']) ? raw['themeColor'] : null;
-  const themeCandidateAlt = isRecord(raw['theme_color']) ? raw['theme_color'] : null;
-  const themeSource = themeCandidate || themeCandidateAlt;
-
-  const themeColor = themeSource && typeof themeSource['primary'] === 'string'
-    && typeof themeSource['secondary'] === 'string'
-    && typeof themeSource['background'] === 'string'
-    && typeof themeSource['text'] === 'string'
-    && typeof themeSource['border'] === 'string'
-      ? {
-          primary: themeSource['primary'] as string,
-          secondary: themeSource['secondary'] as string,
-          background: themeSource['background'] as string,
-          text: themeSource['text'] as string,
-          border: themeSource['border'] as string,
-        }
-      : { ...DEFAULT_THEME };
-
-  const attributesSource = raw['attributes'];
-  const attributes = Array.isArray(attributesSource)
-    ? attributesSource
-        .filter(isRecord)
-        .map((attr) => ({
-          key: pickString(attr['key']),
-          label: pickString(attr['label'], pickString(attr['key'], '属性')),
-          value: pickString(attr['value'], '未填写'),
-          icon: typeof attr['icon'] === 'string' ? (attr['icon'] as string) : undefined,
-        }))
-        .filter((attr) => attr.key.length > 0)
-    : [];
-
-  const previewImagesSource = raw['previewImages'];
-  const previewImagesRaw = Array.isArray(previewImagesSource) ? previewImagesSource : [];
-  const previewFallbackCandidate =
-    pickString(raw['previewImage']) ||
-    pickString(raw['preview_image']) ||
-    (previewImagesRaw.find((item) => typeof item === 'string') as string | undefined);
-  const previewFallback = normalizeImageSrc(previewFallbackCandidate, FALLBACK_PREVIEW_IMAGE);
-  const previewImages = previewImagesRaw
-    .filter((item): item is string => typeof item === 'string')
-    .map((item) => normalizeImageSrc(item, FALLBACK_PREVIEW_IMAGE));
-
-  const previewUrlValue = pickString(raw['previewUrl'], pickString(raw['preview_url']));
-  const mobilePreviewUrlValue = pickString(
-    raw['mobilePreviewUrl'],
-    pickString(raw['mobile_preview_url'])
-  );
-  const sourceUrlValue = pickString(raw['sourceUrl'], pickString(raw['repositoryUrl']));
-  const tagsSource = raw['tags'];
-  const tags = Array.isArray(tagsSource)
-    ? tagsSource
-        .map((tag) => (typeof tag === 'string' ? tag.trim() : ''))
-        .filter((tag) => tag.length > 0)
-    : [];
-  const order = pickNumber(raw['order'], fallbackIndex);
-
-  // 解析 homeAttributes 和 sidebarAttributes
-  const homeAttributesSource = raw['homeAttributes'];
-  const homeAttributes = Array.isArray(homeAttributesSource)
-    ? homeAttributesSource.filter(isRecord).map((attr) => ({
-        id: pickString(attr['id'], `${Date.now()}`),
-        icon: pickString(attr['icon'], ''),
-        label: pickString(attr['label'], ''),
-        value: pickString(attr['value']),
-        valueCode: pickString(attr['valueCode'], ''),
-        valueApi: readProjectValueApi(attr['valueApi']),
-        showInHomepage: Boolean(attr['showInHomepage']),
-        showInSidebar: Boolean(attr['showInSidebar']),
-        color: pickString(attr['color'], ''),
-        order: pickNumber(attr['order'], 0),
-      }))
-    : [];
-
-  const sidebarAttributesSource = raw['sidebarAttributes'];
-  const sidebarAttributes = Array.isArray(sidebarAttributesSource)
-    ? sidebarAttributesSource.filter(isRecord).map((attr) => ({
-        id: pickString(attr['id'], `${Date.now()}`),
-        icon: pickString(attr['icon'], ''),
-        label: pickString(attr['label'], ''),
-        value: pickString(attr['value']),
-        valueCode: pickString(attr['valueCode'], ''),
-        valueApi: readProjectValueApi(attr['valueApi']),
-        showInHomepage: Boolean(attr['showInHomepage']),
-        showInSidebar: Boolean(attr['showInSidebar']),
-        color: pickString(attr['color'], ''),
-        order: pickNumber(attr['order'], 0),
-      }))
-    : [];
-
-  // 解析 screenshots 字段
-  const screenshotsSource = raw['screenshots'];
-  const screenshots = Array.isArray(screenshotsSource)
-    ? screenshotsSource
-        .filter(isRecord)
-        .map((screenshot) => ({
-          id: pickString(screenshot['id'], `${Date.now()}`),
-          url: normalizeImageSrc(
-            pickString(screenshot['url'], pickString(screenshot['src'])),
-            FALLBACK_PREVIEW_IMAGE
-          ),
-          alt: pickString(screenshot['alt'], pickString(screenshot['name'], pickString(screenshot['description']))),
-        }))
-        .filter((s) => s.url !== FALLBACK_PREVIEW_IMAGE) // 过滤掉无效的截图
-    : undefined;
-
-  return {
-    id: pickString(raw['id'], pickString(raw['project_id'], `${Date.now()}`)),
-    name: pickString(raw['name'], '未命名项目'),
-    description: pickString(raw['description'], '暂无项目描述'),
-    hidden: raw['hidden'] === true,
-    status,
-    category: pickString(raw['category'], 'general'),
-    previewImage: previewFallback,
-    previewImages: previewImages.length > 0 ? previewImages : undefined,
-    previewUrl: previewUrlValue || undefined,
-    mobilePreviewUrl: mobilePreviewUrlValue || undefined,
-    sourceUrl: sourceUrlValue || undefined,
-    tags: tags.length > 0 ? tags : undefined,
-    order,
-    updatedAt: pickString(raw['updatedAt'], pickString(raw['updated_at'], new Date().toISOString().split('T')[0])),
-    attributes,
-    homeAttributes,
-    sidebarAttributes,
-    screenshots,
-    themeColor,
-  };
-};
-
-const mapTimelineItemFromApi = (raw: unknown, fallbackUsername: string): TimelineItem => {
-  if (!isRecord(raw)) {
-    return {
-      id: `timeline-${Date.now()}`,
-      publishedAt: new Date().toISOString(),
-      author: {
-        name: fallbackUsername || '管理员',
-        avatar: FALLBACK_AVATAR,
-        username: fallbackUsername || 'admin',
-      },
-      project: {
-        name: '未命名项目',
-        logo: FALLBACK_PREVIEW_IMAGE,
-        description: '暂无项目描述',
-        techStack: [],
-        readme: '',
-        previewImages: [],
-        repositoryUrl: '',
-      },
-      updateType: 'feature',
-      changelog: '',
-      likes: 0,
-      comments: 0,
-      isLiked: false,
-    };
-  }
-
-  const author = isRecord(raw['author']) ? raw['author'] : null;
-  const authorUsername = pickString(author ? author['username'] : undefined, fallbackUsername || 'admin');
-  const authorName = pickString(author ? author['name'] : undefined, authorUsername || '管理员');
-  const authorAvatar = pickString(author ? author['avatar'] : undefined, FALLBACK_AVATAR);
-
-  const projectRaw = isRecord(raw['project']) ? raw['project'] : {};
-  const techStackSource = projectRaw ? projectRaw['techStack'] : undefined;
-  const techStack = Array.isArray(techStackSource)
-    ? techStackSource.filter((item): item is string => typeof item === 'string')
-    : [];
-  const previewImagesSource = projectRaw ? projectRaw['previewImages'] : undefined;
-  const previewImages = Array.isArray(previewImagesSource)
-    ? previewImagesSource
-        .filter((item): item is string => typeof item === 'string')
-        .map((item) => normalizeImageSrc(item, FALLBACK_PREVIEW_IMAGE))
-    : [];
-  const liveUrlValue = pickString(projectRaw ? projectRaw['liveUrl'] : undefined);
-
-  const allowedUpdateTypes: TimelineItem['updateType'][] = ['feature', 'refactor', 'new'];
-  const rawUpdateType = pickString(raw['updateType'], 'feature').toLowerCase();
-  const updateType = allowedUpdateTypes.includes(rawUpdateType as TimelineItem['updateType'])
-    ? (rawUpdateType as TimelineItem['updateType'])
-    : 'feature';
-
-  const publishedAt = pickString(
-    raw['publishedAt'],
-    pickString(raw['published_at'], pickString(raw['date'], new Date().toISOString()))
-  );
-
-  const changelog = pickString(raw['changelog'], pickString(raw['content'], ''));
-
-  return {
-    id: pickString(raw['id'], `timeline-${Date.now()}`),
-    publishedAt,
-    author: {
-      name: authorName,
-      avatar: authorAvatar,
-      username: authorUsername,
-    },
-    project: {
-      name: pickString(projectRaw ? projectRaw['name'] : undefined, '未命名项目'),
-      logo: normalizeImageSrc(pickString(projectRaw ? projectRaw['logo'] : undefined), FALLBACK_PREVIEW_IMAGE),
-      description: pickString(projectRaw ? projectRaw['description'] : undefined, '暂无项目描述'),
-      techStack,
-      readme: pickString(projectRaw ? projectRaw['readme'] : undefined, ''),
-      previewImages,
-      repositoryUrl: pickString(projectRaw ? projectRaw['repositoryUrl'] : undefined, ''),
-      liveUrl: liveUrlValue || undefined,
-    },
-    updateType,
-    changelog,
-    likes: pickNumber(raw['likes'], 0),
-    comments: pickNumber(raw['comments'], 0),
-    isLiked: Boolean(raw['isLiked']),
-  };
-};
-
-interface AdminDashboardProps {
-  className?: string;
+function imageFor(project: Project) {
+  const item = project.screenshots?.[0]?.url || project.previewImage;
+  return item && item !== FALLBACK_PREVIEW_IMAGE ? resolveUploadedAssetUrl(item) : '';
 }
 
-function SiteAddressRow({ label, url, independent = false }: { label: string; url: string; independent?: boolean }) {
-  const [copyStatus, setCopyStatus] = useState<'copied' | 'failed'>();
-  const Icon = independent ? Check : Link2;
+function ProjectImage({ src, sizes }: { src: string; sizes: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) return <span className="grid size-full place-items-center text-muted-foreground"><ImageIcon className="size-6" /></span>;
+  return <Image src={src} alt="" fill unoptimized sizes={sizes} className="object-cover" onError={() => setFailed(true)} />;
+}
 
-  const copyUrl = async () => {
+interface SortableCardProps {
+  project: Project;
+  disabled: boolean;
+  children: (handle: ReactNode) => ReactNode;
+}
+
+function SortableProjectCard({ project, disabled, children }: SortableCardProps) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: project.id, disabled });
+  const handle = (
+    <Button
+      {...attributes}
+      {...listeners}
+      ref={setActivatorNodeRef}
+      type="button"
+      size="icon"
+      variant="ghost"
+      disabled={disabled}
+      className={cn('size-6 shrink-0', styles.dragHandle)}
+      aria-label={'拖拽排序 ' + project.name}
+      data-project-control
+    >
+      <GripVertical className="size-4" />
+    </Button>
+  );
+
+  return <article
+    ref={setNodeRef}
+    className={cn(styles.panel, styles.projectCard, !disabled && styles.sortableCard, isDragging && styles.dropPlaceholder)}
+    data-drop-placeholder={isDragging || undefined}
+    style={{ transform: CSS.Translate.toString(transform), transition }}
+    onDragStart={event => event.preventDefault()}
+    onMouseDown={event => {
+      if (!(event.target instanceof Element) || !event.target.closest('[data-project-control]')) listeners?.onMouseDown?.(event);
+    }}
+  >
+    {children(handle)}
+  </article>;
+}
+
+interface Draft { name?: string; description?: string; lastSaved?: string }
+
+export function AdminDashboard() {
+  const username = useAuthStore(state => state.user?.bound_username ?? '');
+  const token = useAuthStore(state => state.token);
+  const { query, setQuery } = useAdminSearch();
+  const [items, setItems] = useState<Project[]>([]);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [activity, setActivity] = useState<WorkspaceActivity>();
+  const [activityError, setActivityError] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [draggedId, setDraggedId] = useState<string>();
+  const [visibility, setVisibility] = useState<Visibility>('all');
+  const [category, setCategory] = useState('all');
+  const [sort, setSort] = useState('display');
+  const [view, setView] = useState<'grid' | 'list'>('grid');
+  const [origin, setOrigin] = useState(CANONICAL_SITE_ORIGIN);
+  const [refresh, setRefresh] = useState(0);
+
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 160, tolerance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  useEffect(() => { setOrigin(window.location.origin); }, []);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(''), 2400);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    let active = true;
+    if (!token || !username) return;
+    fetchProjects(username, token).then(({ data }) => { if (active) setItems(Array.isArray(data) ? data.map((record: unknown, index) => mapProjectFromApi(record, index)) : []); })
+      .catch((issue: unknown) => { if (active) setError(issue instanceof Error ? issue.message : '作品加载失败'); })
+      .finally(() => { if (active) setLoading(false); });
+    fetchWorkspaceActivity(username, token, { limit: 1 }).then(({ data }) => {
+      if (active) { setActivity(data[0]); setActivityError(false); }
+    }).catch(() => { if (active) setActivityError(true); });
     try {
-      await navigator.clipboard.writeText(url);
-      setCopyStatus('copied');
-    } catch {
-      setCopyStatus('failed');
-    }
-  };
+      const saved = localStorage.getItem('project-draft');
+      setDraft(saved ? JSON.parse(saved) : null);
+    } catch { setDraft(null); }
+    return () => { active = false; };
+  }, [token, username, refresh]);
 
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 py-2 sm:grid-cols-[7rem_minmax(0,1fr)_auto] sm:gap-x-3">
-      <p className="col-start-1 row-start-1 flex items-center gap-1.5 text-sm font-medium">
-        <Icon aria-hidden="true" className={cn('size-3.5 shrink-0', independent ? 'text-emerald-600 dark:text-emerald-300' : 'text-emerald-800/55 dark:text-emerald-200/55')} />
-        {label}
-      </p>
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="col-start-1 row-start-2 break-all pl-5 font-mono text-xs leading-relaxed text-emerald-800 underline-offset-4 hover:underline dark:text-emerald-100 sm:col-start-2 sm:row-start-1 sm:pl-0 sm:text-sm"
-      >
-        {url}
-      </a>
-      <div className="col-start-2 row-span-2 row-start-1 flex items-center gap-1 sm:col-start-3 sm:row-span-1 sm:gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="text-emerald-800 hover:bg-emerald-100 hover:text-emerald-900 max-sm:size-8 max-sm:px-0 dark:text-emerald-100 dark:hover:bg-emerald-500/20 dark:hover:text-emerald-50 sm:min-w-18"
-          onClick={copyUrl}
-          aria-label={`复制${label}`}
-          title={`复制${label}`}
-        >
-          {copyStatus === 'copied' ? <Check aria-hidden="true" className="size-3.5" /> : <Copy aria-hidden="true" className="size-3.5" />}
-          <span className="hidden sm:inline">{copyStatus === 'copied' ? '已复制' : '复制'}</span>
-        </Button>
-        <Button asChild variant={independent ? 'default' : 'outline'} size="sm" className={cn(
-          'max-sm:size-8 max-sm:px-0 sm:w-18',
-          independent
-            ? 'bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-emerald-950 dark:hover:bg-emerald-400'
-            : 'border-emerald-300/80 bg-transparent text-emerald-800 hover:bg-emerald-100 hover:text-emerald-900 dark:border-emerald-500/40 dark:text-emerald-100 dark:hover:bg-emerald-500/20 dark:hover:text-emerald-50'
-        )}>
-          <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`打开${label}`} title={`打开${label}`}>
-            <span className="hidden sm:inline">前往</span>
-            <ArrowUpRight aria-hidden="true" className="size-3.5" />
+  const publicCount = items.filter(item => !item.hidden).length;
+  const counts = { all: items.length + Number(Boolean(draft)), public: publicCount, draft: Number(Boolean(draft)), hidden: items.length - publicCount };
+  const categories = [...new Set(items.map(item => item.category).filter(value => value !== 'general'))].sort();
+  const needle = query.trim().toLowerCase();
+  const showDraft = Boolean(draft) && (visibility === 'all' || visibility === 'draft') && category === 'all' &&
+    (!needle || [draft?.name, draft?.description].join(' ').toLowerCase().includes(needle));
+  const projects = useMemo(() => {
+    const filtered = items.filter(project =>
+      (visibility === 'all' || (visibility === 'public' && !project.hidden) || (visibility === 'hidden' && project.hidden)) &&
+      (category === 'all' || project.category === category) &&
+      [project.name, project.description, project.category, ...(project.techStacks ?? []), ...(project.tags ?? [])].join(' ').toLowerCase().includes(needle));
+    if (sort === 'name') return filtered.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+    if (sort === 'updated') return filtered.sort((a, b) => dateValue(b.updatedAt) - dateValue(a.updatedAt));
+    return filtered;
+  }, [items, visibility, category, needle, sort]);
+
+  const draggedProject = items.find(item => item.id === draggedId);
+
+  if (!username) return null;
+  const site = getPortfolioSiteUrl(username, origin);
+  const pathBased = getPathBasedPortfolioUrl(username, origin);
+  const visibleSite = (url: string) => url.replace(/^https?:\/\//, '');
+
+  async function saveProjectOrder(ordered: Project[]) {
+    if (!token || busy) return;
+    const previousItems = items;
+    const previousSort = sort;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    setItems(ordered);
+    setSort('display');
+    try {
+      await reorderProjects(username, ordered.map((item, order) => ({ id: item.id, order })), token);
+      setNotice('展示顺序已保存');
+      setRefresh(value => value + 1);
+    } catch (issue) {
+      setItems(previousItems);
+      setSort(previousSort);
+      setError(issue instanceof Error ? issue.message : '排序保存失败，请重试');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onDragEnd({ active, over }: DragEndEvent) {
+    setDraggedId(undefined);
+    if (!over || active.id === over.id) return;
+    const from = projects.findIndex(item => item.id === active.id);
+    const to = projects.findIndex(item => item.id === over.id);
+    if (from < 0 || to < 0) return;
+    const nextVisible = arrayMove(projects, from, to);
+    const visibleIds = new Set(projects.map(item => item.id));
+    let index = 0;
+    // A filtered reorder only fills positions already occupied by those works.
+    void saveProjectOrder(items.map(item => visibleIds.has(item.id) ? nextVisible[index++] : item));
+  }
+
+  async function changeProject(project: Project, action: 'remove' | 'visibility') {
+    if (!token || busy) return;
+    if (action === 'remove' && !window.confirm('确定删除作品「' + project.name + '」？')) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      if (action === 'remove') {
+        await deleteProject(username, project.id, token);
+        setItems(current => current.filter(item => item.id !== project.id));
+      } else if (action === 'visibility') {
+        const { data } = await fetchProject(username, project.id, token);
+        await updateProject(username, project.id, { ...data, hidden: !project.hidden }, token);
+        setItems(current => current.map(item => item.id === project.id ? { ...item, hidden: !item.hidden } : item));
+      }
+      setRefresh(value => value + 1);
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : '操作失败，请重试');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyLink(url: string) {
+    try { await navigator.clipboard.writeText(url); setNotice('已复制地址'); }
+    catch { setError('无法复制，请打开链接后复制地址。'); }
+  }
+
+  return <>
+    <WorkspaceHeading title="作品" count={counts.all} description="整理每一次创造，让作品被看见。" actions={<>
+      <Button asChild variant="outline"><a href={site} target="_blank" rel="noreferrer">预览站点 <ArrowUpRight /></a></Button>
+      <Button asChild><Link href="/admin/projects/create"><Plus /> 新建作品</Link></Button>
+    </>} />
+    <div className={styles.dashboardPromos} data-tour="quick-actions">
+      <section className={cn(styles.panel, styles.siteCard)} data-tour="site-banner">
+        <div className="min-w-0 space-y-1">
+          <h2 className="font-semibold">你的公开作品集</h2>
+          <a className={styles.siteUrl} href={site} target="_blank" rel="noreferrer" aria-label={'独立站点地址 ' + visibleSite(site)}>
+            {visibleSite(site)} <ArrowUpRight className="size-3.5 shrink-0" />
           </a>
-        </Button>
-      </div>
-      <span role="status" className={copyStatus === 'failed' ? 'col-span-full pl-5 text-xs text-destructive' : 'sr-only'}>
-        {copyStatus === 'copied' ? `${label}已复制` : copyStatus === 'failed' ? '复制失败，可手动选择地址复制。' : ''}
-      </span>
-    </div>
-  );
-}
-
-export function AdminDashboard({ className }: AdminDashboardProps) {
-  const router = useRouter();
-  const [activeTab, setActiveTab] = useState('projects');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [remoteStats, setRemoteStats] = useState<ProjectStatsResponse['data'] | null>(null);
-  const [isFetchingRemote, setIsFetchingRemote] = useState(false);
-  const [fetchError, setFetchError] = useState<string | null>(null);
-  const [siteOrigin, setSiteOrigin] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      return window.location.origin;
-    }
-    if (process.env.NEXT_PUBLIC_SITE_ORIGIN) {
-      return process.env.NEXT_PUBLIC_SITE_ORIGIN;
-    }
-    return CANONICAL_SITE_ORIGIN;
-  });
-
-  const hydratedAuth = useAuthStore((state) => state.hydrated);
-  const token = useAuthStore((state) => state.token);
-  const boundUsername = useAuthStore((state) => state.user?.bound_username ?? null);
-  const agentToken = useAuthStore((state) => state.token);
-  const redirectingRef = useRef(false);
-  const dataFetchKeyRef = useRef<string | null>(null);
-
-  const projects = useGlobalStore((state) => state.projects);
-  const timelineItems = useGlobalStore((state) => state.timelineItems);
-  const setProjects = useGlobalStore((state) => state.setProjects);
-  const setTimelineItems = useGlobalStore((state) => state.setTimelineItems);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') {
-      return;
-    }
-    const origin = window.location.origin;
-    if (origin && origin !== siteOrigin) {
-      setSiteOrigin(origin);
-    }
-  }, [siteOrigin]);
-
-  useEffect(() => {
-    if (!hydratedAuth) return;
-    if (redirectingRef.current) return;
-
-    if (!token) {
-      redirectingRef.current = true;
-      router.replace('/admin/login');
-      return;
-    }
-
-    if (!boundUsername) {
-      redirectingRef.current = true;
-      router.replace('/admin/welcome');
-    }
-  }, [hydratedAuth, token, boundUsername, router]);
-
-  useEffect(() => {
-    if (!token || !boundUsername) return;
-
-    const fetchKey = `${token}:${boundUsername}`;
-    if (dataFetchKeyRef.current === fetchKey) {
-      return;
-    }
-
-    dataFetchKeyRef.current = fetchKey;
-
-    let cancelled = false;
-    let fetchCompleted = false;
-
-    const loadData = async () => {
-      setIsFetchingRemote(true);
-      try {
-        const [statsRes, projectsRes, timelineRes] = await Promise.all([
-          fetchProjectStats(boundUsername, token),
-          fetchProjects(boundUsername, token),
-          fetchTimeline(boundUsername, token),
-        ]);
-
-        if (cancelled) {
-          return;
-        }
-
-        const projectData = projectsRes && projectsRes.success && Array.isArray(projectsRes.data)
-          ? projectsRes.data
-          : [];
-        const mappedProjects: Project[] = projectData.map((item: unknown, index) =>
-          mapProjectFromApi(item, index)
-        );
-        setProjects(mappedProjects);
-
-        const timelineData = timelineRes && timelineRes.success && Array.isArray(timelineRes.data)
-          ? timelineRes.data
-          : [];
-        const mappedTimeline: TimelineItem[] = timelineData.map((item: unknown) =>
-          mapTimelineItemFromApi(item, boundUsername)
-        );
-        setTimelineItems(mappedTimeline);
-
-        setRemoteStats(statsRes && statsRes.success ? statsRes.data : null);
-        setFetchError(null);
-      } catch (error) {
-        if (cancelled) {
-          return;
-        }
-        const message = error instanceof Error ? error.message : '数据加载失败，请稍后重试';
-        setFetchError(message);
-      } finally {
-        fetchCompleted = true;
-        if (!cancelled) {
-          setIsFetchingRemote(false);
-        }
-      }
-    };
-
-    loadData();
-
-    return () => {
-      cancelled = true;
-      if (!fetchCompleted) {
-        dataFetchKeyRef.current = null;
-        setIsFetchingRemote(false);
-      }
-    };
-  }, [token, boundUsername, setProjects, setTimelineItems]);
-
-  // 获取数据
-  // 新建项目处理 - 跳转到真实管理页面
-  const handleCreateProject = () => {
-    router.push('/admin/projects/create');
-  };
-
-  // 新建动态处理
-  const handleCreateTimeline = () => {
-    router.push('/admin/dynamic');
-  };
-
-  // 统计数据
-  const computedStats = useMemo(() => {
-    if (remoteStats) {
-      return {
-        totalProjects: remoteStats.totalProjects,
-        activeProjects: remoteStats.activeProjects,
-        totalTimeline: remoteStats.totalTimeline,
-        thisMonthTimeline: remoteStats.thisMonthTimeline,
-      };
-    }
-
-    const activeProjects = projects.filter((project) => project.status === 'active').length;
-    const totalProjects = projects.length;
-    const totalTimeline = timelineItems.length;
-    const thisMonthTimeline = timelineItems.filter((item) => {
-      const publishedDate = new Date(item.publishedAt);
-      const now = new Date();
-      return (
-        publishedDate.getMonth() === now.getMonth() &&
-        publishedDate.getFullYear() === now.getFullYear()
-      );
-    }).length;
-
-    return {
-      totalProjects,
-      activeProjects,
-      totalTimeline,
-      thisMonthTimeline,
-    };
-  }, [remoteStats, projects, timelineItems]);
-
-  // 过滤数据
-  const filteredProjects = useMemo(() => {
-    return projects.filter(project => {
-      const matchesSearch = project.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          project.description.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesStatus = statusFilter === 'all' || project.status === statusFilter;
-      const matchesCategory = categoryFilter === 'all' || project.category === categoryFilter;
-      return matchesSearch && matchesStatus && matchesCategory;
-    });
-  }, [projects, searchQuery, statusFilter, categoryFilter]);
-
-  const isProjectListFiltered =
-    filteredProjects.length !== projects.length ||
-    searchQuery.trim().length > 0 ||
-    statusFilter !== 'all' ||
-    categoryFilter !== 'all';
-
-  const filteredTimelineItems = useMemo(() => {
-    return timelineItems.filter(item => {
-      const matchesSearch = item.project.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          item.project.description.toLowerCase().includes(searchQuery.toLowerCase());
-      return matchesSearch;
-    });
-  }, [timelineItems, searchQuery]);
-
-  const siteUrl = boundUsername ? getPortfolioSiteUrl(boundUsername, siteOrigin) : null;
-  const mainSiteUrl = boundUsername ? getPathBasedPortfolioUrl(boundUsername, siteOrigin) : null;
-
-  return (
-    <>
-        {/* 主内容区域 */}
-        <div className={cn('relative z-10 container mx-auto p-6 space-y-6 pt-6', className)}>
-        {boundUsername && agentToken && <AgentOnboardingCard token={agentToken} />}
-        <section className="rounded-xl border border-emerald-200 bg-emerald-50/90 p-4 text-emerald-900 shadow-sm dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-100" data-tour="site-banner">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-200">
-                <Globe2 aria-hidden="true" className="size-4" />
-              </div>
-              <h2 className="text-sm font-semibold">站点访问地址</h2>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button asChild size="sm" className={cn(
-                'relative isolate overflow-hidden font-semibold',
-                'before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:opacity-30',
-                'before:[background-image:radial-gradient(circle,currentColor_0.65px,transparent_0.85px)] before:[background-size:6px_6px]',
-                'before:[mask-image:linear-gradient(to_right,transparent_15%,black)]'
-              )}>
-                <Link href="/admin/agent">
-                  <Bot aria-hidden="true" className="size-4" />
-                  Agent 发布
-                </Link>
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                data-tour-launcher
-                onPointerEnter={() => useTourStore.getState().preload()}
-                onFocus={() => useTourStore.getState().preload()}
-                onClick={() => useTourStore.getState().start()}
-                className="border-emerald-300 bg-transparent text-emerald-800 hover:bg-emerald-100 hover:text-emerald-900 dark:border-emerald-500/40 dark:text-emerald-100 dark:hover:bg-emerald-500/20 dark:hover:text-emerald-50"
-              >
-                <Sparkles className="size-3.5" />
-                互动引导
-              </Button>
-            </div>
-          </div>
-          {mainSiteUrl ? (
-            <div className="mt-3 divide-y divide-emerald-200/75 border-t border-emerald-200/75 pt-1 dark:divide-emerald-500/20 dark:border-emerald-500/20">
-              {siteUrl && siteUrl !== mainSiteUrl && <SiteAddressRow key={siteUrl} label="独立站点地址" url={siteUrl} independent />}
-              <SiteAddressRow key={mainSiteUrl} label="主站地址" url={mainSiteUrl} />
-            </div>
-          ) : (
-            <p className="mt-3 text-sm text-emerald-800/80 dark:text-emerald-200/80">在欢迎页或设置中绑定站点后，即可获得公开作品集地址。</p>
-          )}
-        </section>
-        {(fetchError || isFetchingRemote) && (
-          <div className="space-y-3">
-            {isFetchingRemote && (
-              <div className="flex items-center gap-2 rounded-md border border-border/40 bg-card/40 px-4 py-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                正在同步后端数据...
-              </div>
-            )}
-            {fetchError && (
-              <div className="flex items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-                <span>{fetchError}</span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="text-destructive border-destructive"
-                  onClick={() => {
-                    dataFetchKeyRef.current = null;
-                    setFetchError(null);
-                  }}
-                >
-                  重试
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
-        {/* 统计卡片 */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" data-tour="stats-grid">
-          <Card className="bg-card/30 backdrop-blur-sm border border-white/20 relative overflow-hidden">
-            <div className="absolute inset-0 bg-gradient-to-b from-blue-50/40 to-white/20 dark:from-blue-950/20 dark:to-background/20" />
-            <CardContent className="relative z-10 p-6">
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-muted-foreground">总项目数</p>
-                  <p className="text-2xl font-bold text-foreground">{computedStats.totalProjects}</p>
-                </div>
-                <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/30 rounded-lg flex items-center justify-center">
-                  <BarChart3 className="w-6 h-6 text-blue-700 dark:text-blue-400" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-card/30 backdrop-blur-sm border border-white/20 relative overflow-hidden">
-            <div className="absolute inset-0 bg-gradient-to-b from-emerald-50/40 to-white/20 dark:from-emerald-950/20 dark:to-background/20" />
-            <CardContent className="relative z-10 p-6">
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-muted-foreground">活跃项目</p>
-                  <p className="text-2xl font-bold text-foreground">{computedStats.activeProjects}</p>
-                </div>
-                <div className="w-12 h-12 bg-emerald-100 dark:bg-emerald-900/30 rounded-lg flex items-center justify-center">
-                  <Users className="w-6 h-6 text-emerald-700 dark:text-emerald-400" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-card/30 backdrop-blur-sm border border-white/20 relative overflow-hidden">
-            <div className="absolute inset-0 bg-gradient-to-b from-purple-50/40 to-white/20 dark:from-purple-950/20 dark:to-background/20" />
-            <CardContent className="relative z-10 p-6">
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-muted-foreground">总动态数</p>
-                  <p className="text-2xl font-bold text-foreground">{computedStats.totalTimeline}</p>
-                </div>
-                <div className="w-12 h-12 bg-purple-100 dark:bg-purple-900/30 rounded-lg flex items-center justify-center">
-                  <Calendar className="w-6 h-6 text-purple-700 dark:text-purple-400" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-card/30 backdrop-blur-sm border border-white/20 relative overflow-hidden">
-            <div className="absolute inset-0 bg-gradient-to-b from-orange-50/40 to-white/20 dark:from-orange-950/20 dark:to-background/20" />
-            <CardContent className="relative z-10 p-6">
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-muted-foreground">本月动态</p>
-                  <p className="text-2xl font-bold text-foreground">{computedStats.thisMonthTimeline}</p>
-                </div>
-                <div className="w-12 h-12 bg-orange-100 dark:bg-orange-900/30 rounded-lg flex items-center justify-center">
-                  <Clock className="w-6 h-6 text-orange-700 dark:text-orange-400" />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          <div className={styles.siteSub}><span className="text-muted-foreground">主站地址</span><a href={pathBased} target="_blank" rel="noreferrer" className="font-medium">{visibleSite(pathBased)}</a></div>
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><span className="size-2 rounded-full bg-emerald-600" /> 已上线</p>
         </div>
-
-        {/* 搜索和快速操作 */}
-        <Card className="bg-card/30 backdrop-blur-sm border border-white/20">
-          <CardContent className="p-4">
-            <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
-              <div className="flex-1 flex items-center gap-3">
-                <div className="relative flex-1 max-w-md">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
-                  <Input
-                    placeholder="搜索项目或动态..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="pl-10"
-                  />
+        <a href={site} target="_blank" rel="noreferrer" className={styles.miniSite} aria-label="预览公开作品集">
+          <div className={styles.miniChrome}><span /><span /><span /></div>
+          <div className="px-2 pt-1.5 pb-2">
+            <strong className="mb-1.5 block text-[11px]">{username}</strong>
+            <div className="grid grid-cols-3 gap-1">
+              {items.filter(item => !item.hidden).slice(0, 3).map(item => <span key={item.id} className={styles.cover}><ProjectImage key={imageFor(item)} src={imageFor(item)} sizes="100px" /></span>)}
+            </div>
+          </div>
+        </a>
+      </section>
+      <AgentWorkspaceCard />
+    </div>
+    <section aria-label="作品列表">
+      <div className={styles.filters} data-tour="stats-grid">
+        <div className="flex flex-wrap gap-1 sm:gap-3">
+          {tabs.map(({ key, label }) => <button key={key} type="button" className={styles.filterTab} aria-pressed={visibility === key} onClick={() => setVisibility(key)}>
+            {label} <span className="font-normal text-muted-foreground">{counts[key]}</span>
+          </button>)}
+        </div>
+        <div className="flex rounded-md border bg-card p-0.5">
+          <Button size="icon" className="size-8" variant={view === 'grid' ? 'secondary' : 'ghost'} aria-label="卡片视图" aria-pressed={view === 'grid'} onClick={() => setView('grid')}><LayoutGrid /></Button>
+          <Button size="icon" className="size-8" variant={view === 'list' ? 'secondary' : 'ghost'} aria-label="列表视图" aria-pressed={view === 'list'} onClick={() => setView('list')}><List /></Button>
+        </div>
+      </div>
+      <div className="my-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className={cn(styles.search, 'w-48 md:w-72')}><Search className="size-4 shrink-0" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索名称、描述或技术栈…" aria-label="按名称、描述或技术栈搜索" /></label>
+          <label className="relative">
+            <select value={category} aria-label="作品分类" onChange={event => setCategory(event.target.value)} className="h-9 appearance-none rounded-md border bg-card px-3 pr-7 text-sm">
+              <option value="all">分类</option>{categories.map(value => <option key={value}>{value}</option>)}
+            </select><ChevronDown className="pointer-events-none absolute top-3 right-2 size-3" />
+          </label>
+          <label className="relative">
+            <select value={sort} aria-label="作品排序" onChange={event => setSort(event.target.value)} className="h-9 appearance-none rounded-md border bg-card px-3 pr-7 text-sm">
+              <option value="updated">最近更新</option><option value="display">展示顺序</option><option value="name">按名称</option>
+            </select><ChevronDown className="pointer-events-none absolute top-3 right-2 size-3" />
+          </label>
+        </div>
+        <Button asChild variant="outline"><Link href="/admin/agent"><Sparkles /> 通过 Agent 导入 <ArrowUpRight /></Link></Button>
+      </div>
+      {error && <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md border bg-card p-3 text-sm text-destructive" role="alert">{error}<Button variant="outline" size="sm" onClick={() => { setError(''); setRefresh(value => value + 1); }}>重试</Button></div>}
+      <div role="status" className="pointer-events-none fixed inset-x-3 bottom-4 z-30 flex justify-end sm:inset-x-6">
+        {notice && <p className={cn(styles.panel, 'px-3 py-2 text-sm shadow-md')}>{notice}</p>}
+      </div>
+      {loading && <p className={cn(styles.panel, 'p-5 text-sm text-muted-foreground')}>正在加载作品…</p>}
+      {!loading && projects.length === 0 && !showDraft && <p className={cn(styles.panel, 'p-8 text-center text-sm text-muted-foreground')}>没有符合条件的作品</p>}
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={({ active }) => setDraggedId(String(active.id))}
+        onDragCancel={() => setDraggedId(undefined)}
+        onDragEnd={onDragEnd}
+      >
+        <SortableContext items={projects.map(project => project.id)} strategy={view === 'grid' ? rectSortingStrategy : verticalListSortingStrategy}>
+      <div className={view === 'grid' ? styles.grid : styles.projectList}>
+        {projects.map(project => {
+          const edit = '/admin/projects/' + encodeURIComponent(project.id) + '/edit';
+          const publicUrl = pathBased + '/' + encodeURIComponent(project.id);
+          const index = items.findIndex(item => item.id === project.id);
+          return <SortableProjectCard key={project.id} project={project} disabled={busy || !token || projects.length < 2}>{handle => <>
+            <Link href={edit} className={styles.cover} aria-label={'编辑 ' + project.name}><ProjectImage key={imageFor(project)} src={imageFor(project)} sizes="(max-width: 650px) 50vw, 280px" /></Link>
+            <div className="min-w-0">
+              <div className="flex items-start gap-1 px-0.5 pt-2">
+                {handle}
+                <div className="min-w-0">
+                  <Link href={edit} className="block break-words font-semibold hover:text-muted-foreground">{project.name}</Link>
+                  <p className="line-clamp-1 text-xs text-muted-foreground">{project.description}</p>
                 </div>
-                <SearchAndFilter
-                  statusFilter={statusFilter}
-                  categoryFilter={categoryFilter}
-                  onStatusChange={setStatusFilter}
-                  onCategoryChange={setCategoryFilter}
-                />
               </div>
-              <div className="flex items-center gap-2" data-tour="quick-actions">
-                <Button size="sm" onClick={handleCreateProject}>
-                  <Plus className="w-4 h-4 mr-2" />
-                  新建项目
-                </Button>
-                <Button size="sm" variant="outline" onClick={handleCreateTimeline}>
-                  <Plus className="w-4 h-4 mr-2" />
-                  新建动态
-                </Button>
+              <div className="flex items-center justify-between gap-1">
+                <p className="flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
+                  <span className={cn('size-1.5 rounded-full', project.hidden ? 'bg-muted-foreground' : 'bg-emerald-600')} />
+                  <span className={project.hidden ? '' : 'font-medium text-emerald-800 dark:text-emerald-300'}>{project.hidden ? '已隐藏' : '已公开'}</span>
+                  <span className="hidden xl:inline"> · {formatWorkspaceDate(project.updatedAt)}</span>
+                </p>
+                <div className="flex items-center" data-project-control>
+                  <Button asChild size="icon" className="size-8" variant="ghost" aria-label={'编辑 ' + project.name}><Link href={edit}><Pencil /></Link></Button>
+                  <Button asChild size="icon" className="size-8" variant="ghost" aria-label={'预览 ' + project.name}><a href={publicUrl} target="_blank" rel="noreferrer"><ArrowUpRight /></a></Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild><Button size="icon" className="size-8" variant="ghost" disabled={busy} aria-label={'更多操作 ' + project.name}><Ellipsis /></Button></DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => void copyLink(publicUrl)}><Copy /> 复制作品链接</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => void changeProject(project, 'visibility')}>{project.hidden ? <Eye /> : <EyeOff />}{project.hidden ? '在列表显示' : '从列表隐藏'}</DropdownMenuItem>
+                      <DropdownMenuItem disabled={index < 1} onSelect={() => void saveProjectOrder(arrayMove(items, index, index - 1))}><ArrowUp /> 展示顺序上移</DropdownMenuItem>
+                      <DropdownMenuItem disabled={index >= items.length - 1} onSelect={() => void saveProjectOrder(arrayMove(items, index, index + 1))}><ArrowDown /> 展示顺序下移</DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onSelect={() => void changeProject(project, 'remove')} className="text-destructive"><Trash2 /> 删除作品</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
               </div>
             </div>
-          </CardContent>
-        </Card>
-
-        {/* 主要内容区域 */}
-        <Card className="bg-card/30 backdrop-blur-sm border border-white/20">
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-            <CardHeader>
-              <TabsList className="grid grid-cols-2 w-full max-w-md">
-                <TabsTrigger value="projects">
-                  项目管理 ({filteredProjects.length})
-                </TabsTrigger>
-                <TabsTrigger value="timeline">
-                  动态管理 ({filteredTimelineItems.length})
-                </TabsTrigger>
-              </TabsList>
-            </CardHeader>
-            
-            <CardContent className="p-0">
-              <TabsContent value="projects" className="m-0">
-          <ProjectManagementList
-            projects={filteredProjects}
-            searchQuery={searchQuery}
-            isFiltered={isProjectListFiltered}
-          />
-              </TabsContent>
-              
-              <TabsContent value="timeline" className="m-0">
-                <TimelineManagementList 
-                  items={filteredTimelineItems}
-                  searchQuery={searchQuery}
-                />
-              </TabsContent>
-            </CardContent>
-          </Tabs>
-        </Card>
+          </>}</SortableProjectCard>;
+        })}
+        {showDraft && <article className={cn(styles.panel, styles.projectCard)}>
+          <Link href="/admin/projects/create" className={styles.cover} aria-label="继续编辑草稿"><ProjectImage src="" sizes="260px" /></Link>
+          <div className="min-w-0 px-1 pt-2">
+            <Link href="/admin/projects/create" className="font-semibold hover:text-muted-foreground">{draft?.name || '未命名草稿'}</Link>
+            <p className="line-clamp-1 text-xs text-muted-foreground">{draft?.description || '保存在此浏览器，可继续编辑。'}</p>
+            <span className="mt-1 inline-block text-xs text-amber-700 dark:text-amber-300">草稿{draft?.lastSaved ? ' · ' + formatWorkspaceDate(draft.lastSaved) : ''}</span>
+          </div>
+        </article>}
       </div>
-    </>
-  );
+        </SortableContext>
+        <DragOverlay dropAnimation={null}>
+          {draggedProject && <div aria-hidden="true" className={view === 'list' ? styles.projectList : undefined}>
+            <div className={cn(styles.panel, styles.projectCard, styles.draggingCard)}>
+              <span className={styles.cover}><ProjectImage src={imageFor(draggedProject)} sizes="280px" /></span>
+              <div className="min-w-0 px-1 pt-2">
+                <p className="break-words font-semibold">{draggedProject.name}</p>
+                <p className="line-clamp-1 text-xs text-muted-foreground">{draggedProject.description}</p>
+              </div>
+            </div>
+          </div>}
+        </DragOverlay>
+      </DndContext>
+    </section>
+    <footer className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs">
+      <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
+        <strong className="text-foreground">最近操作</strong>
+        {activity ? <><Check className="size-4 text-emerald-600" />{describeActivity(activity)}<span>· {formatWorkspaceDate(activity.created_at)}</span></> :
+          <><Clock3 className="size-4" />{activityError ? '操作记录暂不可用' : '暂无操作记录'}</>}
+      </div>
+      <Button variant="ghost" size="sm" asChild><Link href="/admin/activity">查看记录 <ArrowRight /></Link></Button>
+    </footer>
+  </>;
 }

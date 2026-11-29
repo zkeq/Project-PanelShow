@@ -22,6 +22,7 @@ import {
 } from "@/lib/api";
 import { useAuthStore } from "@/store/useAuthStore";
 import styles from "./AgentPublishing.module.css";
+import workspace from "./AdminWorkspace.module.css";
 
 const keyStatusLabels = {
   ready: "可用",
@@ -235,7 +236,7 @@ export function AgentPublishing({
   const generateLabel = keyReady ? "重新生成" : "生成 Agent SK";
 
   return (
-    <Card className="border-primary/20">
+    <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Bot aria-hidden="true" className="size-5 text-primary" />
@@ -275,7 +276,7 @@ export function AgentPublishing({
             <Input
               ref={keyInput}
               id={keyFieldId}
-              className="min-w-0 bg-background font-mono text-xs"
+              className={workspace.workspaceField + " min-w-0 font-mono text-xs"}
               value={keyValue}
               placeholder={keyReady
                 ? keyRecoverable ? "正在读取密钥…" : "旧版密钥，请重新生成一次"
@@ -327,7 +328,7 @@ export function AgentPublishing({
           <Textarea
             ref={promptInput}
             id={promptFieldId}
-            className="field-sizing-fixed min-h-[20rem] resize-y font-mono text-sm leading-relaxed"
+            className={workspace.workspaceField + " field-sizing-fixed min-h-[20rem] resize-y font-mono text-sm leading-relaxed"}
             data-clarity-mask="true"
             value={prompt}
             placeholder="正在准备提示词…"
@@ -376,7 +377,7 @@ export function AgentPublishingPage({ projectId }: { projectId: string | null })
   const boundUsername = useAuthStore((state) => state.user?.bound_username);
   const previewSite = typeof window !== "undefined" && window.parent !== window ? boundUsername ?? "" : undefined;
   return (
-    <div className="relative mx-auto max-w-4xl px-4 py-8">
+    <div className={workspace.workspaceForm + " relative mx-auto max-w-4xl px-4 py-8"}>
       {token && <AgentPublishing key={projectId ?? "create"} token={token} projectId={projectId} previewSite={previewSite} />}
     </div>
   );

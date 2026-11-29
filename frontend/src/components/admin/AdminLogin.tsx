@@ -14,7 +14,7 @@ import Image from "next/image";
 export function AdminLogin() {
   const router = useRouter();
   const [username, setUsername] = useState("admin");
-  const [password, setPassword] = useState("admin123");
+  const [password, setPassword] = useState("");
   const [isGitHubLoading, setIsGitHubLoading] = useState(false);
   const [isTdpLoading, setIsTdpLoading] = useState(false);
   const [showAdminForm, setShowAdminForm] = useState(false);

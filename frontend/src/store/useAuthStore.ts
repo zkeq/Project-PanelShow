@@ -101,8 +101,8 @@ export const useAuthStore = create<AuthState>()(
         try {
           const result = await adminLogin(username, password);
           const mapped = mapAuthResponse(result);
-          set({ token: mapped.token, user: mapped.user, isLoading: false, error: null });
-          await get().fetchUser();
+          const current = await fetchCurrentUser(mapped.token);
+          set({ token: mapped.token, user: { ...mapped.user, ...current }, isLoading: false, error: null });
         } catch (error) {
           const message = error instanceof Error ? error.message : '登录失败';
           set({ isLoading: false, error: message });
@@ -114,8 +114,8 @@ export const useAuthStore = create<AuthState>()(
         try {
           const result = await githubExchangeCode(code);
           const mapped = mapAuthResponse(result);
-          set({ token: mapped.token, user: mapped.user, isLoading: false, error: null });
-          await get().fetchUser();
+          const current = await fetchCurrentUser(mapped.token);
+          set({ token: mapped.token, user: { ...mapped.user, ...current }, isLoading: false, error: null });
         } catch (error) {
           const message = error instanceof Error ? error.message : 'GitHub 登录失败';
           set({ isLoading: false, error: message });
@@ -125,8 +125,8 @@ export const useAuthStore = create<AuthState>()(
       loginWithTdpToken: async (token) => {
         set({ isLoading: true, error: null });
         try {
-          set({ token, user: null, isLoading: false, error: null });
-          await get().fetchUser();
+          const current = await fetchCurrentUser(token);
+          set({ token, user: current, isLoading: false, error: null });
         } catch (error) {
           const message = error instanceof Error ? error.message : 'TDP 登录失败';
           set({ isLoading: false, error: message });
@@ -138,10 +138,11 @@ export const useAuthStore = create<AuthState>()(
         if (!token) return;
         try {
           const user = await fetchCurrentUser(token);
-          set((state) => ({ user: { ...state.user, ...user } as AuthUser }));
+          if (get().token === token) set((state) => ({ user: { ...state.user, ...user } as AuthUser }));
         } catch (error) {
           const message = error instanceof Error ? error.message : '获取用户信息失败';
           const status = getStatusCode(error);
+          if (get().token !== token) return;
           if (status === 401) {
             set({ token: null, user: null, error: message });
           } else {
