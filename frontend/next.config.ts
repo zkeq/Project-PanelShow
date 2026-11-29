@@ -52,6 +52,16 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns
   },
+  ...(process.env.PANELSHOW_EDGEONE_BUILD === "1" && {
+    experimental: { webpackBuildWorker: true },
+    webpack: (config, { dev }) => {
+      if (!dev) {
+        // EdgeOne 的临时构建空间有限，生产构建无需写入 Webpack 缓存。
+        config.cache = false
+      }
+      return config
+    }
+  }),
   // 添加开发时的热重载配置
   ...(process.env.NODE_ENV === "development" && {
     allowedDevOrigins: [`*.${LOCAL_PORTFOLIO_DOMAIN}`],

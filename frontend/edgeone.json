@@ -1,0 +1,3 @@
+{
+  "buildCommand": "PANELSHOW_EDGEONE_BUILD=1 yarn build"
+}
