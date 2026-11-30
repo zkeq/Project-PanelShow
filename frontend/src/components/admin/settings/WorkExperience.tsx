@@ -11,6 +11,7 @@ import { Plus, Trash2, Briefcase, MapPin, Calendar, Loader2, CheckCircle2 } from
 import { useAuthStore } from "@/store/useAuthStore";
 import { getProfileSection, updateProfileSection } from "@/lib/api";
 import { StatusToast, type StatusToastState } from "@/components/admin/settings/StatusToast";
+import { AdminFormSkeleton } from "@/components/admin/AdminSkeleton";
 
 interface WorkExperienceItem {
   id: string;
@@ -84,7 +85,7 @@ export function WorkExperience() {
   const { user, token } = useAuthStore();
   const effectiveUsername = user?.bound_username ?? "";
   const [experiences, setExperiences] = useState<WorkExperienceItem[]>([emptyExperience()]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(Boolean(token && effectiveUsername));
   const [isSaving, setIsSaving] = useState(false);
   const [statusBanner, setStatusBanner] = useState<StatusToastState | null>(null);
 
@@ -231,6 +232,10 @@ export function WorkExperience() {
 
   const isReadonly = useMemo(() => !effectiveUsername, [effectiveUsername]);
 
+  if (isLoading && token && effectiveUsername) {
+    return <AdminFormSkeleton label="正在加载工作经历" />;
+  }
+
   return (
     <div className="space-y-8">
       {statusBanner ? (
@@ -369,10 +374,9 @@ export function WorkExperience() {
         </Button>
       </div>
 
-      {(!effectiveUsername || isLoading) && (
-        <div className="rounded-md border border-border/40 bg-muted/20 px-4 py-3 text-sm text-muted-foreground flex items-center gap-2">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          {effectiveUsername ? "正在加载工作经历..." : "请先绑定用户名后管理工作经历"}
+      {!effectiveUsername && (
+        <div className="rounded-md border border-border/40 bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
+          请先绑定用户名后管理工作经历
         </div>
       )}
     </div>

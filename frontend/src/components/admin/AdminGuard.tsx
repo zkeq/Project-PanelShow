@@ -2,8 +2,8 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
+import { AdminWorkspaceSkeleton } from './AdminSkeleton';
 
 export function AdminGuard({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -39,10 +39,6 @@ export function AdminGuard({ children }: { children: ReactNode }) {
     if (verified && user && !user.bound_username && !isWelcomePage) router.replace('/admin/welcome');
   }, [verified, user, isWelcomePage, router]);
 
-  if (!verified || !user || (!user.bound_username && !isWelcomePage)) return (
-    <div className="flex min-h-screen items-center justify-center" role="status" aria-label="正在确认登录状态">
-      <Loader2 className="size-8 animate-spin text-muted-foreground" />
-    </div>
-  );
+  if (!verified || !user || (!user.bound_username && !isWelcomePage)) return <AdminWorkspaceSkeleton />;
   return <>{children}</>;
 }

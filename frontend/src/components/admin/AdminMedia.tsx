@@ -10,6 +10,7 @@ import { deleteWorkspaceMedia, fetchWorkspaceMedia, resolveUploadedAssetUrl, upd
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/useAuthStore';
 import { WorkspaceHeading } from './WorkspaceUI';
+import { AdminCardSkeletons } from './AdminSkeleton';
 import { formatWorkspaceDate } from './workspace-format';
 import styles from './AdminWorkspace.module.css';
 
@@ -160,7 +161,7 @@ export function AdminMedia() {
     </div>
     {error && <p role="alert" className="my-3 rounded-md border bg-card p-3 text-sm text-destructive">{error}</p>}
     {feedback && <p role="status" className="my-2 text-sm text-muted-foreground">{feedback}</p>}
-    {loading ? <p className="mt-5 text-sm text-muted-foreground">正在加载图片…</p> : assets.length === 0 ?
+    {loading ? <div role="status" aria-label="正在加载图片" className={cn(styles.grid, 'mt-4')}><AdminCardSkeletons /></div> : assets.length === 0 ?
       <div className={cn(styles.panel, 'mt-4 p-7 text-center text-sm text-muted-foreground')}><ImageIcon className="mx-auto mb-2 size-5" />{archived ? '没有归档的图片' : query ? '没有找到匹配的图片' : '媒体库暂无图片'}</div> :
       <div className={cn(styles.grid, 'mt-4')}>
         {assets.map(asset => <article key={asset.id} className={cn(styles.panel, styles.projectCard)}>

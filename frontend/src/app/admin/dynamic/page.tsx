@@ -1,6 +1,7 @@
 'use client';
 
 import { AdminTimeline } from '@/components/admin/AdminTimeline';
+import { AdminFormSkeleton, AdminPageSkeleton } from '@/components/admin/AdminSkeleton';
 import { WorkspaceHeading } from '@/components/admin/WorkspaceUI';
 import styles from '@/components/admin/AdminWorkspace.module.css';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -258,7 +259,7 @@ function DynamicEditor() {
   const [projectDetail, setProjectDetail] = useState<Record<string, unknown> | null>(null);
   const [projectDetailLoading, setProjectDetailLoading] = useState(false);
   const [statusToast, setStatusToast] = useState<StatusToastState | null>(null);
-  const [timelineLoading, setTimelineLoading] = useState(false);
+  const [timelineLoading, setTimelineLoading] = useState(isEditMode);
   const [timelineError, setTimelineError] = useState<string | null>(null);
   const [timelineRecord, setTimelineRecord] = useState<Record<string, unknown> | null>(null);
   const hasPrefilledTimelineRef = useRef(false);
@@ -659,11 +660,13 @@ function DynamicEditor() {
 
     if (!timelineId) {
       setTimelineError('未提供要编辑的动态ID。');
+      setTimelineLoading(false);
       return;
     }
 
     if (!token || !boundUsername) {
       setTimelineError('请先登录并绑定用户名后再编辑动态。');
+      setTimelineLoading(false);
       return;
     }
 
@@ -679,6 +682,7 @@ function DynamicEditor() {
         if (!match || !isRecord(match)) {
           setTimelineError('未找到对应的动态记录。');
           setTimelineRecord(null);
+          setTimelineLoading(false);
           return;
         }
         setTimelineRecord(match);
@@ -689,11 +693,7 @@ function DynamicEditor() {
         const message = error instanceof Error ? error.message : '加载动态信息失败，请稍后重试。';
         setTimelineError(message);
         setTimelineRecord(null);
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setTimelineLoading(false);
-        }
+        setTimelineLoading(false);
       });
 
     return () => {
@@ -926,6 +926,7 @@ function DynamicEditor() {
             : prev.demoRightMarkdown) || '',
       };
     });
+    setTimelineLoading(false);
   }, [isEditMode, timelineRecord, typeOptions, setFormState]);
 
   useEffect(() => {
@@ -1322,6 +1323,15 @@ function DynamicEditor() {
     ? '加载并更新已发布的动态内容，保存后将覆盖原有信息。'
     : '记录项目的每一次重要更新，支持类型、标签、图文与链接的完整配置。';
 
+  if (timelineLoading) {
+    return (
+      <div className={styles.sectionFrame}>
+        <WorkspaceHeading title={pageTitle} description={pageSubtitle} />
+        <AdminFormSkeleton label="正在加载动态详情" />
+      </div>
+    );
+  }
+
   return (
     <div className={styles.sectionFrame + ' ' + styles.workspaceForm}>
       <WorkspaceHeading title={pageTitle} description={pageSubtitle} />
@@ -1338,13 +1348,6 @@ function DynamicEditor() {
           <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300">
             <AlertCircle className="mt-0.5 h-4 w-4" />
             <span>{settingsError}</span>
-          </div>
-        )}
-
-        {timelineLoading && (
-          <div className="flex items-center gap-2 rounded-md border border-dashed border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
-            <RefreshCcw className="h-4 w-4 animate-spin" />
-            正在加载动态详情...
           </div>
         )}
 
@@ -1594,5 +1597,5 @@ function DynamicRoute() {
 }
 
 export default function AdminDynamicPage() {
-  return <Suspense fallback={<p className="text-sm text-muted-foreground">正在加载动态…</p>}><DynamicRoute /></Suspense>;
+  return <Suspense fallback={<AdminPageSkeleton label="正在加载动态页面" />}><DynamicRoute /></Suspense>;
 }

@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/useAuthStore';
 import type { TimelineItem } from '@/types/store';
 import { WorkspaceHeading } from './WorkspaceUI';
+import { AdminRowsSkeleton } from './AdminSkeleton';
 import { mapTimelineItemFromApi } from './admin-records';
 import { formatWorkspaceDate } from './workspace-format';
 import styles from './AdminWorkspace.module.css';
@@ -49,7 +50,7 @@ export function AdminTimeline() {
   }
 
   return <div className={styles.sectionFrame}>
-    <WorkspaceHeading title="动态" count={rows.length} description="记录版本更新、里程碑和作品进展。" actions={<>
+    <WorkspaceHeading title="动态" count={loading ? undefined : rows.length} description="记录版本更新、里程碑和作品进展。" actions={<>
       <Button variant="outline" asChild><Link href={'/project/' + encodeURIComponent(username) + '/timeline'} target="_blank" rel="noreferrer">预览时间线 <ArrowUpRight /></Link></Button>
       <Button asChild><Link href="/admin/dynamic?compose=1"><Plus /> 发布动态</Link></Button>
     </>} />
@@ -57,7 +58,7 @@ export function AdminTimeline() {
       <label className={styles.search}><Search className="size-4" /><input aria-label="搜索动态" placeholder="搜索动态" value={query} onChange={event => setQuery(event.target.value)} /></label>
     </div>
     {error && <p role="alert" className="mb-4 rounded-md border bg-card p-3 text-sm text-destructive">{error}</p>}
-    {loading ? <p className="text-sm text-muted-foreground">正在加载动态…</p> : filtered.length === 0 ?
+    {loading ? <AdminRowsSkeleton label="正在加载动态" /> : filtered.length === 0 ?
       <div className={cn(styles.panel, 'px-4 py-10 text-center text-sm text-muted-foreground')}>{query ? '没有找到匹配的动态' : '还没有发布动态'}</div> :
       <div className="space-y-3">
         {filtered.map(item => <article key={item.id} className="relative grid grid-cols-[auto_minmax(0,1fr)] gap-3 sm:gap-4">

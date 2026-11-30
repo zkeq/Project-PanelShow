@@ -1,6 +1,7 @@
 'use client';
 
 import { AgentWorkspaceCard, WorkspaceHeading } from './WorkspaceUI';
+import { AdminFormSkeleton } from './AdminSkeleton';
 import workspace from './AdminWorkspace.module.css';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -987,14 +988,9 @@ export function CreateProjectForm({ mode = 'create', projectId }: CreateProjectF
   if (isEditMode && projectLoading) {
     return (
       <div className={workspace.sectionFrame + ' ' + workspace.workspaceForm}>
-        <div className="space-y-2">
-          <h1 className="text-3xl font-semibold text-foreground">{pageTitle}</h1>
-          <p className="text-sm text-muted-foreground">正在加载项目数据，请稍候...</p>
-        </div>
-        {agentBanner}
-        <div className="rounded-md border border-dashed border-border bg-muted/40 px-4 py-6 text-sm text-muted-foreground">
-          正在加载项目数据，请稍候...
-        </div>
+        <WorkspaceHeading title={pageTitle} description={pageSubtitle} />
+        <div className="mb-6">{agentBanner}</div>
+        <AdminFormSkeleton label="正在加载作品详情" />
       </div>
     );
   }

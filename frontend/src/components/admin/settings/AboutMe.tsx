@@ -12,6 +12,7 @@ import { Plus, Trash2, Loader2, CheckCircle2, Sparkles } from "lucide-react";
 import { useAuthStore } from "@/store/useAuthStore";
 import { getProfileSection, updateProfileSection } from "@/lib/api";
 import { StatusToast, type StatusToastState } from "@/components/admin/settings/StatusToast";
+import { AdminFormSkeleton } from "@/components/admin/AdminSkeleton";
 
 interface SkillItemForm {
   id: string;
@@ -101,7 +102,7 @@ export function AboutMe() {
 
   const [form, setForm] = useState<AboutFormState>(defaultAboutForm);
   const [rawProfile, setRawProfile] = useState<Record<string, unknown>>({});
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(Boolean(token && effectiveUsername));
   const [isSaving, setIsSaving] = useState(false);
   const [statusBanner, setStatusBanner] = useState<StatusToastState | null>(null);
 
@@ -377,6 +378,10 @@ export function AboutMe() {
     loadAboutSettings();
   };
 
+  if (isLoading && token && effectiveUsername) {
+    return <AdminFormSkeleton label="正在加载关于我" />;
+  }
+
   return (
     <div className="space-y-8">
       {statusBanner ? (
@@ -532,10 +537,9 @@ export function AboutMe() {
         </Button>
       </div>
 
-      {(isLoading || !effectiveUsername) && (
-        <div className="rounded-md border border-border/40 bg-muted/20 px-4 py-3 text-sm text-muted-foreground flex items-center gap-2">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          {effectiveUsername ? "正在加载关于我信息..." : "请先完成用户名绑定以配置关于我页面"}
+      {!effectiveUsername && (
+        <div className="rounded-md border border-border/40 bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
+          请先完成用户名绑定以配置关于我页面
         </div>
       )}
     </div>

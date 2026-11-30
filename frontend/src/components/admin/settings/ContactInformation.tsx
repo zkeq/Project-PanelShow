@@ -11,6 +11,7 @@ import { useAuthStore } from "@/store/useAuthStore";
 import { getProfileSection, updateProfileSection } from "@/lib/api";
 import { IconPicker } from "@/components/admin/IconPicker";
 import { StatusToast, type StatusToastState } from "@/components/admin/settings/StatusToast";
+import { AdminFormSkeleton } from "@/components/admin/AdminSkeleton";
 
 interface SocialLinkItem {
   id: string;
@@ -125,7 +126,7 @@ export function ContactInformation() {
   }));
   const [rawProfile, setRawProfile] = useState<Record<string, unknown>>({});
   const [newHobby, setNewHobby] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(Boolean(token && effectiveUsername));
   const [isSaving, setIsSaving] = useState(false);
   const [statusBanner, setStatusBanner] = useState<StatusToastState | null>(null);
 
@@ -396,6 +397,10 @@ export function ContactInformation() {
     loadContactInfo();
   };
 
+  if (isLoading && token && effectiveUsername) {
+    return <AdminFormSkeleton label="正在加载联系信息" />;
+  }
+
   return (
     <div className="space-y-8">
       {statusBanner ? (
@@ -589,10 +594,9 @@ export function ContactInformation() {
         </Button>
       </div>
 
-      {(!effectiveUsername || isLoading) && (
-        <div className="rounded-md border border-border/40 bg-muted/20 px-4 py-3 text-sm text-muted-foreground flex items-center gap-2">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          {effectiveUsername ? "正在加载联系信息..." : "请先绑定用户名后管理联系信息"}
+      {!effectiveUsername && (
+        <div className="rounded-md border border-border/40 bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
+          请先绑定用户名后管理联系信息
         </div>
       )}
     </div>

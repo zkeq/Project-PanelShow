@@ -8,6 +8,7 @@ import { fetchWorkspaceActivity, type WorkspaceActivity } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/store/useAuthStore';
 import { WorkspaceHeading } from './WorkspaceUI';
+import { AdminRowsSkeleton } from './AdminSkeleton';
 import { activityKinds, describeActivity, formatWorkspaceDate } from './workspace-format';
 import styles from './AdminWorkspace.module.css';
 
@@ -58,7 +59,7 @@ export function AdminActivity() {
       </div>
     </div>
     {error && <p role="alert" className="my-3 rounded-md border bg-card p-3 text-sm text-destructive">{error}</p>}
-    {loading ? <p className="mt-4 text-sm text-muted-foreground">正在加载记录…</p> : items.length === 0 ?
+    {loading ? <AdminRowsSkeleton label="正在加载操作记录" className="mt-4" /> : items.length === 0 ?
       <div className={cn(styles.panel, 'mt-4 p-7 text-center text-sm text-muted-foreground')}><Clock3 className="mx-auto mb-2 size-5" />暂无操作记录</div> :
       <ol className={cn(styles.panel, 'mt-4 divide-y')}>
         {items.map(item => {

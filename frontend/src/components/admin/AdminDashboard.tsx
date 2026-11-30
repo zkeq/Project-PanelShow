@@ -16,6 +16,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import type { Project } from '@/types/store';
 import { useAdminSearch } from './AdminWorkspace';
 import { AgentWorkspaceCard, WorkspaceHeading } from './WorkspaceUI';
+import { AdminCardSkeletons, SkeletonBlock } from './AdminSkeleton';
 import { FALLBACK_PREVIEW_IMAGE, mapProjectFromApi } from './admin-records';
 import { describeActivity, formatWorkspaceDate } from './workspace-format';
 import styles from './AdminWorkspace.module.css';
@@ -88,7 +89,7 @@ export function AdminDashboard() {
   const { query, setQuery } = useAdminSearch();
   const [items, setItems] = useState<Project[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [activity, setActivity] = useState<WorkspaceActivity>();
+  const [activity, setActivity] = useState<WorkspaceActivity | null>();
   const [activityError, setActivityError] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -123,7 +124,7 @@ export function AdminDashboard() {
       .catch((issue: unknown) => { if (active) setError(issue instanceof Error ? issue.message : '作品加载失败'); })
       .finally(() => { if (active) setLoading(false); });
     fetchWorkspaceActivity(username, token, { limit: 1 }).then(({ data }) => {
-      if (active) { setActivity(data[0]); setActivityError(false); }
+      if (active) { setActivity(data[0] ?? null); setActivityError(false); }
     }).catch(() => { if (active) setActivityError(true); });
     try {
       const saved = localStorage.getItem('project-draft');
@@ -220,7 +221,7 @@ export function AdminDashboard() {
   }
 
   return <>
-    <WorkspaceHeading title="作品" count={counts.all} description="整理每一次创造，让作品被看见。" actions={<>
+    <WorkspaceHeading title="作品" count={loading ? undefined : counts.all} description="整理每一次创造，让作品被看见。" actions={<>
       <Button asChild variant="outline"><a href={site} target="_blank" rel="noreferrer">预览站点 <ArrowUpRight /></a></Button>
       <Button asChild><Link href="/admin/projects/create"><Plus /> 新建作品</Link></Button>
     </>} />
@@ -239,7 +240,8 @@ export function AdminDashboard() {
           <div className="px-2 pt-1.5 pb-2">
             <strong className="mb-1.5 block text-[11px]">{username}</strong>
             <div className="grid grid-cols-3 gap-1">
-              {items.filter(item => !item.hidden).slice(0, 3).map(item => <span key={item.id} className={styles.cover}><ProjectImage key={imageFor(item)} src={imageFor(item)} sizes="100px" /></span>)}
+              {loading ? [0, 1, 2].map(index => <div key={index} className={styles.cover}><SkeletonBlock className="size-full" /></div>) :
+                items.filter(item => !item.hidden).slice(0, 3).map(item => <span key={item.id} className={styles.cover}><ProjectImage key={imageFor(item)} src={imageFor(item)} sizes="100px" /></span>)}
             </div>
           </div>
         </a>
@@ -250,7 +252,7 @@ export function AdminDashboard() {
       <div className={styles.filters} data-tour="stats-grid">
         <div className="flex flex-wrap gap-1 sm:gap-3">
           {tabs.map(({ key, label }) => <button key={key} type="button" className={styles.filterTab} aria-pressed={visibility === key} onClick={() => setVisibility(key)}>
-            {label} <span className="font-normal text-muted-foreground">{counts[key]}</span>
+            {label} {!loading && <span className="font-normal text-muted-foreground">{counts[key]}</span>}
           </button>)}
         </div>
         <div className="flex rounded-md border bg-card p-0.5">
@@ -274,11 +276,11 @@ export function AdminDashboard() {
         </div>
         <Button asChild variant="outline"><Link href="/admin/agent"><Sparkles /> 通过 Agent 导入 <ArrowUpRight /></Link></Button>
       </div>
-      {error && <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md border bg-card p-3 text-sm text-destructive" role="alert">{error}<Button variant="outline" size="sm" onClick={() => { setError(''); setRefresh(value => value + 1); }}>重试</Button></div>}
+      {error && <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md border bg-card p-3 text-sm text-destructive" role="alert">{error}<Button variant="outline" size="sm" onClick={() => { setError(''); setLoading(true); setRefresh(value => value + 1); }}>重试</Button></div>}
       <div role="status" className="pointer-events-none fixed inset-x-3 bottom-4 z-30 flex justify-end sm:inset-x-6">
         {notice && <p className={cn(styles.panel, 'px-3 py-2 text-sm shadow-md')}>{notice}</p>}
       </div>
-      {loading && <p className={cn(styles.panel, 'p-5 text-sm text-muted-foreground')}>正在加载作品…</p>}
+      {loading && <p className="sr-only" role="status">正在加载作品…</p>}
       {!loading && projects.length === 0 && !showDraft && <p className={cn(styles.panel, 'p-8 text-center text-sm text-muted-foreground')}>没有符合条件的作品</p>}
       <DndContext
         sensors={sensors}
@@ -289,7 +291,8 @@ export function AdminDashboard() {
       >
         <SortableContext items={projects.map(project => project.id)} strategy={view === 'grid' ? rectSortingStrategy : verticalListSortingStrategy}>
       <div className={view === 'grid' ? styles.grid : styles.projectList}>
-        {projects.map(project => {
+        {loading && <AdminCardSkeletons />}
+        {!loading && projects.map(project => {
           const edit = '/admin/projects/' + encodeURIComponent(project.id) + '/edit';
           const publicUrl = pathBased + '/' + encodeURIComponent(project.id);
           const index = items.findIndex(item => item.id === project.id);
@@ -354,7 +357,8 @@ export function AdminDashboard() {
     <footer className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs">
       <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
         <strong className="text-foreground">最近操作</strong>
-        {activity ? <><Check className="size-4 text-emerald-600" />{describeActivity(activity)}<span>· {formatWorkspaceDate(activity.created_at)}</span></> :
+        {activity === undefined && !activityError ? <SkeletonBlock className="h-3 w-24" /> :
+          activity ? <><Check className="size-4 text-emerald-600" />{describeActivity(activity)}<span>· {formatWorkspaceDate(activity.created_at)}</span></> :
           <><Clock3 className="size-4" />{activityError ? '操作记录暂不可用' : '暂无操作记录'}</>}
       </div>
       <Button variant="ghost" size="sm" asChild><Link href="/admin/activity">查看记录 <ArrowRight /></Link></Button>

@@ -21,6 +21,7 @@ import {
   uploadImage,
 } from "@/lib/api";
 import { StatusToast, type StatusToastState } from "@/components/admin/settings/StatusToast";
+import { AdminFormSkeleton } from "@/components/admin/AdminSkeleton";
 
 interface BasicProfileForm {
   profileUsername: string;
@@ -99,7 +100,7 @@ export function BasicInformation() {
 
   const [form, setForm] = useState<BasicProfileForm>(defaultForm);
   const [rawProfile, setRawProfile] = useState<Record<string, unknown>>({});
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(Boolean(token && effectiveUsername));
   const [isSaving, setIsSaving] = useState(false);
   const [githubSyncing, setGithubSyncing] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
@@ -415,6 +416,10 @@ export function BasicInformation() {
     );
   }
 
+  if (isLoading && token && effectiveUsername) {
+    return <AdminFormSkeleton label="正在加载个人资料" />;
+  }
+
   return (
     <div className="space-y-8">
       {statusBanner ? (
@@ -724,10 +729,9 @@ export function BasicInformation() {
         </Button>
       </div>
 
-      {(!effectiveUsername || isLoading) && (
-        <div className="rounded-md border border-border/40 bg-muted/20 px-4 py-3 text-sm text-muted-foreground flex items-center gap-2">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          {effectiveUsername ? "正在加载个人资料..." : "请先完成用户名绑定以管理个人资料"}
+      {!effectiveUsername && (
+        <div className="rounded-md border border-border/40 bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
+          请先完成用户名绑定以管理个人资料
         </div>
       )}
     </div>

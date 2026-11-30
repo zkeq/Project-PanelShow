@@ -15,6 +15,7 @@ import { fetchProjects, fetchTechStacks, updateTechStacks } from "@/lib/api"
 import type { Project } from "@/types/store"
 import type { TechStackCategory, TechStackChild } from "@/types/tech-stack"
 import { StatusToast, type StatusToastState } from "./StatusToast"
+import { AdminFormSkeleton } from "@/components/admin/AdminSkeleton"
 import { AlertCircle, Layers, Plus, Trash2, RefreshCw } from "lucide-react"
 
 interface ProjectOption {
@@ -439,16 +440,7 @@ export function TechStackSettings() {
   }
 
   if (loading) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>正在加载技术栈配置</CardTitle>
-        </CardHeader>
-        <CardContent className="text-muted-foreground text-sm">
-          请稍候…
-        </CardContent>
-      </Card>
-    )
+    return <AdminFormSkeleton label="正在加载技术栈配置" />
   }
 
   if (error) {
