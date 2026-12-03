@@ -1,0 +1,13 @@
+.portfolio {
+  --portfolio-viewport-height: calc(100dvh / var(--portfolio-scale, 1));
+  --portfolio-viewport-width: calc(100vw / var(--portfolio-scale, 1));
+}
+
+@supports (zoom: 0.75) {
+  @media (width >= 48rem) and (hover: hover) and (pointer: fine) {
+    :global(html):has(.compact) {
+      --portfolio-scale: 0.75;
+      zoom: var(--portfolio-scale);
+    }
+  }
+}

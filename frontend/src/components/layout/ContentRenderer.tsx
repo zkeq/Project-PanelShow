@@ -169,7 +169,7 @@ export default function ContentRenderer({
       <div className="space-y-6">
         {/* 移动端导航 */}
         {mobileNavigation && (
-          <div className="lg:hidden">
+          <div className="@min-[64rem]/portfolio:hidden">
             <MobileNavigation
               activeTab={activeTab}
               activeSection={activeSection}
@@ -198,7 +198,7 @@ export default function ContentRenderer({
       <div className="space-y-6">
         {/* 移动端导航 */}
         {mobileNavigation && (
-          <div className="lg:hidden">
+          <div className="@min-[64rem]/portfolio:hidden">
             <MobileNavigation
               activeTab={activeTab}
               activeSection={activeSection}
@@ -254,7 +254,7 @@ export default function ContentRenderer({
       <div className="space-y-6">
         {/* 移动端导航 */}
         {mobileNavigation && (
-          <div className="lg:hidden">
+          <div className="@min-[64rem]/portfolio:hidden">
             <MobileNavigation
               activeTab={activeTab}
               activeSection={activeSection}
@@ -281,7 +281,7 @@ export default function ContentRenderer({
       <div className="space-y-6">
         {/* 移动端导航 */}
         {mobileNavigation && (
-          <div className="lg:hidden">
+          <div className="@min-[64rem]/portfolio:hidden">
             <MobileNavigation
               activeTab={activeTab}
               activeSection={activeSection}
@@ -310,7 +310,7 @@ export default function ContentRenderer({
       <div className="space-y-6">
         {/* 移动端导航 */}
         {mobileNavigation && (
-          <div className="lg:hidden">
+          <div className="@min-[64rem]/portfolio:hidden">
             <MobileNavigation
               activeTab={activeTab}
               activeSection={activeSection}
@@ -339,7 +339,7 @@ export default function ContentRenderer({
   return (
     <div className="space-y-6">
       {mobileNavigation && (
-        <div className="lg:hidden">
+        <div className="@min-[64rem]/portfolio:hidden">
           <MobileNavigation
             activeTab={activeTab}
             activeSection={activeSection}

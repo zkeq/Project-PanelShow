@@ -36,11 +36,11 @@ export default function DemoFrame({
     <div className="relative">
       <div
         className={`
-          relative bg-white rounded-lg shadow-2xl overflow-hidden border
+          relative max-h-[calc(var(--portfolio-viewport-height)*0.82)] overflow-hidden rounded-lg border bg-white shadow-2xl
           ${
             viewMode === "desktop"
-              ? "w-[1440px] h-[900px] max-w-[95vw] max-h-[82vh]"
-              : "w-[390px] h-[844px] max-w-[90vw] max-h-[82vh]"
+              ? "h-[900px] w-[1440px] max-w-[calc(var(--portfolio-viewport-width)*0.95)]"
+              : "h-[844px] w-[390px] max-w-[calc(var(--portfolio-viewport-width)*0.9)]"
           }
           transition-all duration-500 ease-in-out
         `}

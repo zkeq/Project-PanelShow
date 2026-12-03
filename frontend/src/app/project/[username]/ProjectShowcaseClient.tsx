@@ -303,7 +303,7 @@ export default function ProjectShowcaseClient({ username, children }: ProjectSho
 
   if (userStatus.loading || profileData.loading || projectsAndTimeline.loading || techStackConfig.loading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="flex min-h-[var(--portfolio-viewport-height)] items-center justify-center bg-background">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
       </div>
     )
@@ -311,7 +311,7 @@ export default function ProjectShowcaseClient({ username, children }: ProjectSho
 
   if (userStatus.error || profileData.error || projectsAndTimeline.error || techStackConfig.error) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+      <div className="flex min-h-[var(--portfolio-viewport-height)] items-center justify-center bg-background p-4">
         <Card className="w-full max-w-md">
           <CardContent className="flex flex-col items-center gap-4 py-8">
             <AlertCircle className="h-12 w-12 text-destructive" />
@@ -357,15 +357,15 @@ export default function ProjectShowcaseClient({ username, children }: ProjectSho
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="flex min-h-[var(--portfolio-viewport-height)] flex-col bg-background">
       <HeaderNavigation
         username={username}
         avatar={headerAvatar}
         displayName={headerDisplayName}
       />
 
-      <div className="flex">
-        <div className="hidden lg:block">
+      <div className="flex flex-1">
+        <div className="hidden @min-[64rem]/portfolio:block">
           <SidebarNavigation
             activeTab={activeTab}
             activeSection={activeSection}
@@ -384,11 +384,11 @@ export default function ProjectShowcaseClient({ username, children }: ProjectSho
           />
         </div>
 
-        <main className={`flex-1 min-w-0 relative min-h-[calc(100vh-3.5rem)] ${sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-56'}`}>
+        <main className={`relative min-w-0 flex-1 ${sidebarCollapsed ? '@min-[64rem]/portfolio:ml-16' : '@min-[64rem]/portfolio:ml-56'}`}>
           <BackgroundDecorations />
 
           <div className="relative z-10">
-            <div className="max-w-none p-4 sm:p-6 lg:p-8">
+            <div className="max-w-none p-4 sm:p-6 @min-[64rem]/portfolio:p-8">
               <ContentRenderer
                 activeTab={activeTab}
                 activeSection={activeSection}

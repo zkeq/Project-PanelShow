@@ -235,7 +235,7 @@ export default function ProjectContent({ project, username, mobileNavigation, ti
     <div className="space-y-8">
       {/* 移动端导航 */}
       {mobileNavigation && (
-        <div className="lg:hidden">
+        <div className="@min-[64rem]/portfolio:hidden">
           <MobileProjectNavigation
             project={{
               name: project.name,

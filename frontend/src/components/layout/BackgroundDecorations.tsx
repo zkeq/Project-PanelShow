@@ -2,7 +2,7 @@
 
 export default function BackgroundDecorations() {
   return (
-    <div className="absolute inset-0 min-h-[calc(100vh-3.5rem)] overflow-hidden pointer-events-none">
+    <div className="absolute inset-0 overflow-hidden pointer-events-none">
       {/* 点状背景层 */}
       <div 
         className="absolute inset-0 min-h-full dark:hidden"

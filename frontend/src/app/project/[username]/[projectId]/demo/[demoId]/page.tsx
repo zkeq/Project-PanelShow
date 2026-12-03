@@ -261,7 +261,7 @@ export default function ProjectDemoPage({ params }: DemoPageProps) {
 
   if (projectLoading) {
     return (
-      <div className="min-h-screen bg-background relative">
+      <div className="relative min-h-[var(--portfolio-viewport-height)] bg-background">
         <div className="fixed inset-0 z-0">
           <BackgroundDecorations />
         </div>
@@ -274,7 +274,7 @@ export default function ProjectDemoPage({ params }: DemoPageProps) {
           titleHref={`/project/${encodedUsername}`}
         />
 
-        <div className="relative z-10 flex items-center justify-center min-h-screen">
+        <div className="relative z-10 flex min-h-[calc(var(--portfolio-viewport-height)_-_3.5rem)] items-center justify-center">
           <Card className="p-8 text-center max-w-md mx-4 space-y-4">
             <Loader2 className="w-8 h-8 mx-auto animate-spin text-muted-foreground" />
             <h1 className="text-xl font-semibold">加载项目演示中...</h1>
@@ -289,7 +289,7 @@ export default function ProjectDemoPage({ params }: DemoPageProps) {
 
   if (projectError || !projectInfo || !demoContent) {
     return (
-      <div className="min-h-screen bg-background relative">
+      <div className="relative min-h-[var(--portfolio-viewport-height)] bg-background">
         <div className="fixed inset-0 z-0 overflow-hidden">
           <BackgroundDecorations />
           <div className="absolute inset-0 overflow-hidden">
@@ -329,7 +329,7 @@ export default function ProjectDemoPage({ params }: DemoPageProps) {
           titleHref={`/project/${encodedUsername}`}
         />
 
-        <div className="relative z-10 flex items-center justify-center min-h-screen">
+        <div className="relative z-10 flex min-h-[calc(var(--portfolio-viewport-height)_-_3.5rem)] items-center justify-center">
           <Card className="p-8 text-center max-w-md mx-4 space-y-4">
             <h1 className="text-2xl font-bold">项目演示未找到</h1>
             <p className="text-sm text-muted-foreground">
@@ -348,7 +348,7 @@ export default function ProjectDemoPage({ params }: DemoPageProps) {
   }
 
   return (
-    <div className="min-h-screen bg-background relative">
+    <div className="relative min-h-[var(--portfolio-viewport-height)] bg-background">
       {projectInfo?.hidden && <meta name="robots" content="noindex, nofollow" />}
       <div className="fixed inset-0 z-0 overflow-hidden">
         <BackgroundDecorations />

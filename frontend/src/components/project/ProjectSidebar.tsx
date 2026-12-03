@@ -85,7 +85,7 @@ export default function ProjectSidebar({ project, activeSection, onSectionChange
   };
 
   return (
-    <div className="fixed left-0 top-14 w-80 h-[calc(100vh-3.5rem)] bg-background border-r border-border overflow-y-auto">
+    <div className="fixed top-14 bottom-0 left-0 w-80 overflow-y-auto border-r border-border bg-background">
       <div className="p-6 space-y-6">
         {/* 项目基础信息 */}
         <div className="space-y-4">

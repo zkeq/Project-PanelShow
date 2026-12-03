@@ -54,7 +54,7 @@ export default function SidebarNavigation({
 }: SidebarNavigationProps) {
 
   return (
-    <aside className={`border-r bg-muted/10 transition-all duration-300 fixed top-14 h-[calc(100vh-3.5rem)] z-40 ${
+    <aside className={`fixed top-14 bottom-0 z-40 border-r bg-muted/10 transition-all duration-300 ${
       sidebarCollapsed ? 'w-16' : 'w-56'
     }`}>
       <div className="h-full flex flex-col min-h-0">

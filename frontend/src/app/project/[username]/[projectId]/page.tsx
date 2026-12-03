@@ -541,7 +541,7 @@ export default function ProjectDetailPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="flex min-h-[var(--portfolio-viewport-height)] items-center justify-center bg-background">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
       </div>
     )
@@ -549,7 +549,7 @@ export default function ProjectDetailPage() {
 
   if (error || !projectData) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className="flex min-h-[var(--portfolio-viewport-height)] items-center justify-center bg-background">
         <div className="text-center space-y-4">
           <h1 className="text-2xl font-bold">无法加载项目</h1>
           <p className="text-muted-foreground">{error || '请求的项目不存在'}</p>
@@ -559,7 +559,7 @@ export default function ProjectDetailPage() {
   }
 
   return (
-    <div ref={pageRef} className="min-h-screen bg-background">
+    <div ref={pageRef} className="flex min-h-[var(--portfolio-viewport-height)] flex-col bg-background">
       {projectData.hidden && <meta name="robots" content="noindex, nofollow" />}
       <HeaderNavigation
         username={username}
@@ -568,8 +568,8 @@ export default function ProjectDetailPage() {
         backHref={homePath}
       />
 
-      <div className="flex">
-        <div className="hidden lg:block">
+      <div className="flex flex-1">
+        <div className="hidden @min-[64rem]/portfolio:block">
           <ProjectSidebar
             project={{
               id: projectData.id,
@@ -588,11 +588,11 @@ export default function ProjectDetailPage() {
           />
         </div>
 
-        <main className="flex-1 min-w-0 relative min-h-[calc(100vh-3.5rem)] lg:ml-80">
+        <main className="relative min-w-0 flex-1 @min-[64rem]/portfolio:ml-80">
           <BackgroundDecorations />
 
           <div className="relative z-10">
-            <div className="w-full p-4 sm:p-6 lg:p-8">
+            <div className="w-full p-4 sm:p-6 @min-[64rem]/portfolio:p-8">
               <ProjectHero
                 project={{
                   name: projectData.name,
