@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { usePortfolioProjectPath } from "@/hooks/usePortfolioHomePath";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
@@ -205,8 +206,9 @@ const ProjectStatItem = ({ attribute, colorClass }: { attribute: ProjectInfo; co
 
 export default function ProjectContent({ project, username, mobileNavigation, timelineItems }: ProjectContentProps) {
   const router = useRouter();
+  const projectPath = usePortfolioProjectPath(username ?? '', project.id);
   const statsAttributes = project.projectInfos ?? project.homeAttributes ?? [];
-  const demoBasePath = username ? `/project/${username}/${project.id}/demo` : null;
+  const demoBasePath = username ? projectPath + '/demo' : null;
 
   const openDemo = (options?: { demoId?: string | number; fallbackUrl?: string }) => {
     const demoId = options?.demoId;
@@ -215,7 +217,7 @@ export default function ProjectContent({ project, username, mobileNavigation, ti
     if (demoBasePath) {
       const demoPath =
         demoId !== undefined && demoId !== null && `${demoId}`.length > 0
-          ? `${demoBasePath}/${demoId}`
+          ? `${demoBasePath}/${encodeURIComponent(demoId)}`
           : demoBasePath;
       router.push(demoPath);
       return;

@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import NextLink from "next/link";
 import { useState } from "react";
+import { usePortfolioProjectPath } from "@/hooks/usePortfolioHomePath";
 import Markdown from "@/components/Markdown";
 import { Project } from '@/types/store';
 
@@ -82,6 +83,7 @@ export default function ProjectCard({
   username,
 }: ProjectCardProps & { index?: number }) {
   const [localExpanded, setLocalExpanded] = useState(false);
+  const projectPath = usePortfolioProjectPath(username, project.id);
 
   // 使用传入的展开状态或本地状态
   const isExpanded = expandedProjects.includes(project.id) || localExpanded;
@@ -183,7 +185,7 @@ export default function ProjectCard({
 
   return (
     <NextLink
-      href={`/project/${username}/${project.id}`}
+      href={projectPath}
       className="block transition-transform hover:scale-[1.02]"
     >
       <Card

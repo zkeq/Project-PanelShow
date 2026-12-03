@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { usePortfolioProjectPath } from "@/hooks/usePortfolioHomePath";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -40,6 +41,7 @@ export default function MobileProjectNavigation({
   projectId
 }: MobileProjectNavigationProps) {
   const router = useRouter();
+  const projectPath = usePortfolioProjectPath(username ?? '', projectId ?? '');
   
   const navigationItems = [
     { id: 'overview', label: '项目概览', icon: Eye },
@@ -56,7 +58,7 @@ export default function MobileProjectNavigation({
 
   const handlePreview = () => {
     if (username && projectId) {
-      router.push(`/project/${username}/${projectId}/demo`);
+      router.push(projectPath + '/demo');
       return;
     }
 

@@ -1,6 +1,7 @@
 "use client"
 
 import { useRouter } from 'next/navigation'
+import { usePortfolioProjectPath } from '@/hooks/usePortfolioHomePath'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
@@ -64,6 +65,7 @@ const SidebarAttributeItem = ({ attribute }: { attribute: ProjectInfo }) => {
 
 export default function ProjectSidebar({ project, activeSection, onSectionChange, username, projectId }: ProjectSidebarProps) {
   const router = useRouter();
+  const projectPath = usePortfolioProjectPath(username ?? '', projectId ?? project.id);
   const navigationItems = [
     { id: 'overview', label: '项目概览', icon: <BarChart3 className="w-4 h-4" /> },
     { id: 'description', label: '项目说明', icon: <FileText className="w-4 h-4" /> },
@@ -75,7 +77,7 @@ export default function ProjectSidebar({ project, activeSection, onSectionChange
 
   const handlePreview = () => {
     if (username && projectId) {
-      router.push(`/project/${username}/${projectId}/demo`);
+      router.push(projectPath + '/demo');
       return;
     }
 

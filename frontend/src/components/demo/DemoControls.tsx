@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button"
 import { Monitor, Smartphone, ExternalLink, ArrowLeft, RotateCcw } from "lucide-react"
 import Link from "next/link"
+import { usePortfolioProjectPath, usePortfolioShareHomePath } from "@/hooks/usePortfolioHomePath"
 
 interface DemoControlsProps {
   title: string
@@ -27,6 +28,8 @@ export default function DemoControls({
   mobilePreviewUrl,
   demoType = "feature", // 默认为功能演示
 }: DemoControlsProps) {
+  const projectPath = usePortfolioProjectPath(username, projectId)
+  const shareHomePath = usePortfolioShareHomePath()
   const currentPreviewUrl =
     viewMode === "mobile"
       ? mobilePreviewUrl || previewUrl
@@ -39,7 +42,7 @@ export default function DemoControls({
       <div className="mx-auto px-4 py-4 max-w-[1440px]">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <Link href={`/project/${username}/${projectId}`}>
+            <Link href={shareHomePath ?? projectPath}>
               <Button variant="ghost" size="sm">
                 <ArrowLeft className="w-4 h-4 mr-2" />
                 返回

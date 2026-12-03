@@ -1,6 +1,7 @@
 "use client"
 
 import { useRouter } from 'next/navigation'
+import { usePortfolioProjectPath } from '@/hooks/usePortfolioHomePath'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -70,6 +71,7 @@ const HeroStatItem = ({ attribute }: { attribute: ProjectInfo }) => {
 
 export default function ProjectHero({ project, username, projectId, getExportTarget }: ProjectHeroProps) {
   const router = useRouter();
+  const projectPath = usePortfolioProjectPath(username ?? '', projectId);
   const getStatusConfig = (status: string, label?: string) => {
     switch (status) {
       case 'active':
@@ -109,7 +111,7 @@ export default function ProjectHero({ project, username, projectId, getExportTar
 
   const handlePreview = () => {
     if (username && projectId) {
-      router.push(`/project/${username}/${projectId}/demo`);
+      router.push(projectPath + '/demo');
       return
     }
 
