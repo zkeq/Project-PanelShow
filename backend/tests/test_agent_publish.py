@@ -1,3 +1,4 @@
+import re
 from io import StringIO
 from pathlib import Path
 from time import time
@@ -268,6 +269,101 @@ def test_hidden_projects_are_unlisted_but_accessible_by_link(panelshow):
     assert client.put(detail_url, headers=owner, json={"name": "Renamed", "hidden": False}).status_code == 200
     assert client.get(projects_url).json()["total"] == 2
     assert "X-Robots-Tag" not in client.get(detail_url).headers
+
+
+def test_portfolio_shares_scope_projects_timeline_and_categories(panelshow, monkeypatch):
+    client, bind, db = panelshow
+    owner = bind("1", "first-site")
+    other = bind("2", "second-site")
+    path = "/api/admin/first-site/portfolio-shares"
+    projects = "/api/projects/first-site"
+    db.write_json("first-site", "projects.json", [
+        {"id": "later", "name": "Later", "hidden": True, "order": 2},
+        {"id": "public", "name": "Public", "order": 0},
+        {"id": "first", "name": "First", "hidden": True, "order": 1, "projectInfos": [
+            {"id": "home", "showInHomepage": True},
+        ]},
+    ])
+    db.write_json("second-site", "projects.json", [{"id": "other", "name": "Other", "hidden": True}])
+    db.write_json("first-site", "timeline.json", [
+        {"id": "public-log", "project_id": "public"},
+        {"id": "hidden-log", "project": {"id": "first"}},
+    ])
+    db.write_json("first-site", "settings_techStacks.json", {"categories": [{
+        "id": "backend", "label": "Backend", "children": [
+            {"id": "python", "label": "Python", "projectIds": ["public", "first"]},
+            {"id": "go", "label": "Go", "projectIds": ["later"]},
+        ],
+    }]})
+
+    assert client.get(path, headers=owner).json() == {"data": []}
+    for method in ("GET", "POST"):
+        assert client.request(method, path, json={}).status_code in (401, 403)
+        assert client.request(method, path, headers=other, json={}).status_code == 403
+    assert client.post(path, headers=owner, json={"project_ids": []}).status_code == 422
+    assert client.post(path, headers=owner, json={"project_ids": ["other"]}).status_code == 422
+
+    full = client.post(path, headers=owner, json={"project_ids": None})
+    chosen = client.post(path, headers=owner, json={"project_ids": ["first", "first"]})
+    assert full.status_code == chosen.status_code == 201
+    assert full.headers["Cache-Control"] == "private, no-store"
+    full_token = full.json()["token"]
+    token = chosen.json()["token"]
+    assert re.fullmatch(r"[A-Z][A-Za-z0-9]{5}", token) and token != full_token
+    assert chosen.json()["project_ids"] == ["first"]
+    assert {item["token"] for item in client.get(path, headers=owner).json()["data"]} == {token, full_token}
+    assert client.get("/api/admin/second-site/portfolio-shares", headers=other).json() == {"data": []}
+
+    link = f"/api/shares/portfolio/{token}"
+    response = client.get(link)
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "private, no-store"
+    assert response.headers["X-Robots-Tag"] == "noindex, nofollow"
+    assert response.headers["Referrer-Policy"] == "no-referrer"
+    share = response.json()
+    assert share["username"] == "first-site"
+    assert [project["id"] for project in share["projects"]] == ["first"]
+    assert [info["id"] for info in share["projects"][0]["homeAttributes"]] == ["home"]
+    assert [item["id"] for item in share["timeline"]] == ["hidden-log"]
+    assert [child["id"] for child in share["tech_stacks"]["categories"][0]["children"]] == ["python"]
+    assert share["tech_stacks"]["categories"][0]["children"][0]["projectIds"] == ["first"]
+    assert [record["id"] for record in client.get(projects).json()["data"]] == ["public"]
+    assert [item["id"] for item in client.get("/api/timeline/first-site").json()["data"]] == ["public-log"]
+    all_projects = client.get(f"/api/shares/portfolio/{full_token}").json()
+    assert [project["id"] for project in all_projects["projects"]] == ["public", "first", "later"]
+    assert [item["id"] for item in all_projects["timeline"]] == ["hidden-log", "public-log"]
+
+    edit_path = f"{path}/{token}"
+    assert client.patch(edit_path, headers=other, json={"project_ids": None}).status_code == 403
+    assert client.patch(f"/api/admin/second-site/portfolio-shares/{token}", headers=other,
+                        json={"project_ids": None}).status_code == 404
+    for invalid in ({}, {"project_ids": []}, {"project_ids": ["other"]}):
+        assert client.patch(edit_path, headers=owner, json=invalid).status_code == 422
+    assert [project["id"] for project in client.get(link).json()["projects"]] == ["first"]
+
+    edited = client.patch(edit_path, headers=owner, json={"project_ids": ["later", "public", "later"]})
+    assert edited.status_code == 200
+    assert edited.json() == {**chosen.json(), "project_ids": ["later", "public"]}
+    updated = client.get(link).json()
+    assert [project["id"] for project in updated["projects"]] == ["public", "later"]
+    assert [item["id"] for item in updated["timeline"]] == ["public-log"]
+    assert client.get(f"/api/shares/portfolio/{full_token}").json() == all_projects
+
+    assert client.delete(f"{path}/{token}", headers=other).status_code == 403
+    assert client.delete(f"/api/admin/second-site/portfolio-shares/{token}", headers=other).status_code == 404
+    assert client.delete(f"{path}/{token}", headers=owner).status_code == 204
+    expired = client.get(link)
+    assert expired.status_code == 404
+    assert expired.headers["Cache-Control"] == "private, no-store"
+    assert client.patch(edit_path, headers=owner, json={"project_ids": None}).status_code == 404
+    assert client.get(f"/api/shares/portfolio/{full_token}").status_code == 200
+
+    fresh = next(code for code in ("AAAAAA", "BBBBBB", "CCCCCC") if code not in (token, full_token))
+    choices = iter(token + fresh)
+    with monkeypatch.context() as patch:
+        patch.setattr("portfolio_share.secrets.choice", lambda _: next(choices))
+        assert client.post(path, headers=owner, json={}).json()["token"] == fresh
+    assert client.get(link).status_code == 404
 
 
 def test_agent_can_publish_hidden_project_and_make_it_listed(panelshow):

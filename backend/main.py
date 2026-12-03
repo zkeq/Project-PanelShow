@@ -35,6 +35,7 @@ import json
 import auth
 import db
 import notifications
+import portfolio_share
 import workspace
 from agent_publish import router as agent_publish_router
 from db import parse_order_value
@@ -42,6 +43,7 @@ from db import parse_order_value
 app = FastAPI(title="极简JSON后端", version="2.0.0")
 app.include_router(agent_publish_router)
 app.include_router(workspace.router)
+app.include_router(portfolio_share.router)
 
 
 class ProjectResponseCompression:
@@ -418,6 +420,7 @@ async def rename_user(
             workspace.import_history(connection, username)
             db.rename_user(username, new_username)
             workspace.rename_site(connection, username, new_username)
+            portfolio_share.revoke_site(connection, username)
 
         # 更新绑定关系
         if current_user["auth_type"] == "admin":
@@ -446,6 +449,7 @@ async def delete_user(
     with db.project_write() as connection:
         db.delete_user(username)
         workspace.delete_site(connection, username)
+        portfolio_share.revoke_site(connection, username)
     return {"message": f"用户 {username} 已删除"}
 
 
@@ -507,6 +511,45 @@ async def create_project(
 @app.get("/api/projects/{username}", tags=["项目管理"])
 async def get_projects(username: str, include_hidden: bool = Depends(project_list_visibility)):
     """获取项目列表"""
+    projects = list_portfolio_projects(username, include_hidden)
+    return {"success": True, "data": projects, "total": len(projects)}
+
+
+@app.get("/api/shares/portfolio/{token}", tags=["分享作品集"])
+def get_shared_portfolio(token: str, response: Response) -> dict[str, Any]:
+    response.headers.update(portfolio_share.SHARE_HEADERS)
+    with db.project_write() as connection:
+        share = portfolio_share.resolve_share(connection, token)
+        if share is None:
+            raise HTTPException(404, "分享链接无效或已撤销", headers=portfolio_share.SHARE_HEADERS)
+        site = share["site"]
+        project_ids = portfolio_share.share_info(share)["project_ids"]
+        projects = [project for project in list_portfolio_projects(site, True) if isinstance(project, dict)]
+        if project_ids is not None:
+            selected_ids = set(project_ids)
+            projects = [project for project in projects if project.get("id") in selected_ids]
+        timeline = db.read_json(site, "timeline.json")
+        timeline = timeline if isinstance(timeline, list) else []
+        tech_stacks = portfolio_tech_stacks(site, projects)
+
+    if project_ids is not None:
+        allowed_ids = set(extract_valid_project_ids(projects))
+        timeline = [
+            item for item in timeline if isinstance(item, dict) and timeline_project_id(item) in allowed_ids
+        ]
+        for category in tech_stacks["categories"]:
+            category["children"] = [child for child in category["children"] if child["projectIds"]]
+        tech_stacks["categories"] = [category for category in tech_stacks["categories"] if category["children"]]
+    return {"username": site, "projects": projects, "timeline": timeline[::-1], "tech_stacks": tech_stacks}
+
+
+def timeline_project_id(item: dict[str, Any]) -> str:
+    project = item.get("project")
+    embedded_id = project.get("id") if isinstance(project, dict) else None
+    return str(item.get("project_id") or item.get("projectId") or embedded_id or "")
+
+
+def list_portfolio_projects(username: str, include_hidden: bool) -> list[dict[str, Any]]:
     raw_projects = get_user_projects_and_ids(username)
 
     ordered_records = []
@@ -544,7 +587,7 @@ async def get_projects(username: str, include_hidden: bool = Depends(project_lis
             project["sidebarAttributes"] = sidebar_attributes
             project["heroAttributes"] = hero_attributes[:3]
 
-    return {"success": True, "data": projects, "total": len(projects)}
+    return projects
 
 
 @app.get("/api/tech-stacks/{username}", tags=["项目管理"])
@@ -554,6 +597,10 @@ async def get_tech_stack_configuration(username: str, include_hidden: bool = Dep
     projects = get_user_projects_and_ids(username)
     if not include_hidden:
         projects = [project for project in projects if not db.is_project_hidden(project)]
+    return {"success": True, "data": portfolio_tech_stacks(username, projects)}
+
+
+def portfolio_tech_stacks(username: str, projects: list[dict[str, Any]]) -> dict[str, Any]:
     valid_project_ids = extract_valid_project_ids(projects)
 
     raw_config = db.read_json(username, "settings_techStacks.json")
@@ -563,15 +610,10 @@ async def get_tech_stack_configuration(username: str, include_hidden: bool = Dep
         default_config = create_default_tech_stack_config(projects)
         normalized = normalize_tech_stack_config(default_config, valid_project_ids)
 
-    project_assignments = normalized.get("projectAssignments", {})
-
     return {
-        "success": True,
-        "data": {
-            "categories": normalized.get("categories", []),
-            "updatedAt": normalized.get("updatedAt"),
-            "projectAssignments": project_assignments,
-        },
+        "categories": normalized.get("categories", []),
+        "updatedAt": normalized.get("updatedAt"),
+        "projectAssignments": normalized.get("projectAssignments", {}),
     }
 
 
@@ -928,7 +970,7 @@ async def get_timeline(username: str, include_hidden: bool = Depends(project_lis
         if hidden_ids:
             timeline = [
                 item for item in timeline
-                if not isinstance(item, dict) or str(item.get("project_id") or item.get("projectId")) not in hidden_ids
+                if not isinstance(item, dict) or timeline_project_id(item) not in hidden_ids
             ]
 
     reversed_timeline = list(reversed(timeline))
