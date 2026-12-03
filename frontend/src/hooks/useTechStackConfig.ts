@@ -9,7 +9,7 @@ interface TechStackState {
   error: string | null
 }
 
-export function useTechStackConfig(username: string) {
+export function useTechStackConfig(username: string, enabled = true) {
   const [state, setState] = useState<TechStackState>({
     config: null,
     assignments: {},
@@ -18,6 +18,7 @@ export function useTechStackConfig(username: string) {
   })
 
   useEffect(() => {
+    if (!enabled) return
     let isMounted = true
 
     const load = async () => {
@@ -62,7 +63,7 @@ export function useTechStackConfig(username: string) {
     return () => {
       isMounted = false
     }
-  }, [username])
+  }, [username, enabled])
 
   return state
 }

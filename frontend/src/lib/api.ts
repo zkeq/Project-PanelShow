@@ -1,4 +1,6 @@
 import type { TechStackConfig, TechStackResponseData } from '@/types/tech-stack'
+import type { Project } from '@/types/store'
+import type { TimelineItem } from '@/types/timeline'
 import { resolveApiOrigin } from '@/lib/site-domain'
 
 export const API_BASE_URL = resolveApiOrigin(process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://127.0.0.1:8007');
@@ -67,6 +69,54 @@ export interface AgentPublication {
   project_id: string;
   url: string;
   operation: 'create' | 'update';
+}
+
+export interface PortfolioShare {
+  token: string;
+  project_ids: string[] | null;
+  created_at: string;
+}
+
+export interface SharedPortfolio {
+  username: string;
+  projects: Project[];
+  timeline: TimelineItem[];
+  tech_stacks: TechStackResponseData;
+}
+
+export function listPortfolioShares(username: string, token: string, signal?: AbortSignal) {
+  return request<{ data: PortfolioShare[] }>(`/api/admin/${encodeURIComponent(username)}/portfolio-shares`, {
+    token, signal, cache: 'no-store',
+  });
+}
+
+export function createPortfolioShare(username: string, token: string, projectIds: string[] | null) {
+  return request<PortfolioShare>(`/api/admin/${encodeURIComponent(username)}/portfolio-shares`, {
+    token, method: 'POST', body: JSON.stringify({ project_ids: projectIds }),
+  });
+}
+
+export function updatePortfolioShare(username: string, token: string, shareToken: string, projectIds: string[] | null) {
+  return request<PortfolioShare>(`/api/admin/${encodeURIComponent(username)}/portfolio-shares/${encodeURIComponent(shareToken)}`, {
+    token, method: 'PATCH', body: JSON.stringify({ project_ids: projectIds }),
+  });
+}
+
+export function revokePortfolioShare(username: string, token: string, shareToken: string) {
+  return request<void>(`/api/admin/${encodeURIComponent(username)}/portfolio-shares/${encodeURIComponent(shareToken)}`, {
+    token, method: 'DELETE',
+  });
+}
+
+export async function getSharedPortfolio(token: string) {
+  try {
+    return await request<SharedPortfolio>(`/api/shares/portfolio/${encodeURIComponent(token)}`, {
+      cache: 'no-store',
+    });
+  } catch (error) {
+    if (isRecord(error) && error.status === 404) return null;
+    throw error;
+  }
 }
 
 export interface AgentKey {

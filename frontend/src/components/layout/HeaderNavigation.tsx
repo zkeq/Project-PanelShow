@@ -14,6 +14,7 @@ interface HeaderNavigationProps {
   displayName?: string
   backHref?: string | null
   titleHref?: string
+  onHomeClick?: () => void
 }
 
 export default function HeaderNavigation({
@@ -22,7 +23,8 @@ export default function HeaderNavigation({
   avatar,
   displayName,
   backHref,
-  titleHref
+  titleHref,
+  onHomeClick
 }: HeaderNavigationProps) {
   const router = useRouter()
   const homePath = usePortfolioHomePath(username)
@@ -71,6 +73,7 @@ export default function HeaderNavigation({
           )}
           <Link
             href={resolvedTitleHref}
+            onClick={onHomeClick}
             className="group"
             aria-label="返回作品集主页"
           >

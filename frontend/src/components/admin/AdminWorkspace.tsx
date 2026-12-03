@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, ChevronDown, CircleUserRound, History, ImageIcon, LayoutGrid, LogOut, Moon, PanelLeft, Search, Settings2, Sparkles, Sun } from 'lucide-react';
+import { Activity, ChevronDown, CircleUserRound, History, ImageIcon, LayoutGrid, Link2, LogOut, Moon, PanelLeft, Search, Settings2, Sparkles, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -19,6 +19,7 @@ const mainLinks = [
   { label: '作品', href: '/admin', icon: LayoutGrid },
   { label: '动态', href: '/admin/dynamic', icon: Activity },
   { label: '媒体库', href: '/admin/media', icon: ImageIcon },
+  { label: '分享作品集', href: '/admin/shares', icon: Link2 },
 ];
 
 const SearchContext = createContext<{ query: string; setQuery: (query: string) => void }>({ query: '', setQuery: () => {} });

@@ -3,6 +3,19 @@ export const CANONICAL_SITE_HOSTNAME = "projects.dev-tool.cool";
 export const CANONICAL_SITE_ORIGIN = `https://${CANONICAL_SITE_HOSTNAME}`;
 export const PORTFOLIO_DOMAIN = "space.dev-tool.cool";
 export const LOCAL_PORTFOLIO_DOMAIN = "space.localhost";
+export const PORTFOLIO_SHARE_PATH = /^\/share\/[A-Z][A-Za-z0-9]{5}\/?$/;
+
+export function getPortfolioSharePath(token: string): string {
+  return `/share/${encodeURIComponent(token)}`;
+}
+
+export function isPortfolioSharePath(pathname: string): boolean {
+  try {
+    return PORTFOLIO_SHARE_PATH.test(decodeURIComponent(pathname));
+  } catch {
+    return false;
+  }
+}
 
 const PORTFOLIO_SUFFIX = `.${PORTFOLIO_DOMAIN}`;
 const PORTFOLIO_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;

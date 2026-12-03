@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { CANONICAL_SITE_ORIGIN, getPortfolioPath, getPortfolioUsername, LEGACY_SITE_HOSTNAME, LOCAL_PORTFOLIO_DOMAIN } from "@/lib/site-domain";
+import { CANONICAL_SITE_ORIGIN, getPortfolioPath, getPortfolioUsername, isPortfolioSharePath, LEGACY_SITE_HOSTNAME, LOCAL_PORTFOLIO_DOMAIN } from "@/lib/site-domain";
 
 const SHARED_ROUTE = /^\/(?:admin|share|editor-demo)(?:\/|$)/;
 const STATIC_ROUTE = /^\/(?:_next|api|\.well-known)(?:\/|$)/;
@@ -12,6 +12,14 @@ export function middleware(request: NextRequest) {
 
   if (host === LEGACY_SITE_HOSTNAME) {
     return NextResponse.redirect(`${CANONICAL_SITE_ORIGIN}${pathname}${search}`, 308);
+  }
+
+  if (isPortfolioSharePath(pathname)) {
+    const response = NextResponse.next();
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    response.headers.set("Referrer-Policy", "no-referrer");
+    return response;
   }
 
   const username = getPortfolioUsername(host);

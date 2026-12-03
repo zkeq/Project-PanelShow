@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter, useSelectedLayoutSegments } from 'next/navigation'
 import { AlertCircle, Loader2 } from 'lucide-react'
 
-import { checkUsername } from '@/lib/api'
+import { checkUsername, type SharedPortfolio } from '@/lib/api'
 import { useProfileData } from '@/hooks/useProfileData'
 import { usePortfolioHomePath } from '@/hooks/usePortfolioHomePath'
 import { usePortfolioPageTitle } from '@/hooks/usePortfolioPageTitle'
@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button'
 interface ProjectShowcaseClientProps {
   username: string
   children?: ReactNode
+  share?: { path: string; data: SharedPortfolio }
 }
 
 const deriveSelectionFromSegments = (segments: readonly string[]) => {
@@ -76,14 +77,15 @@ const deriveSelectionFromSegments = (segments: readonly string[]) => {
   return { tab: 'projects' as const, section: 'all-projects' }
 }
 
-export default function ProjectShowcaseClient({ username, children }: ProjectShowcaseClientProps) {
+export default function ProjectShowcaseClient({ username, children, share }: ProjectShowcaseClientProps) {
   const router = useRouter()
   const homePath = usePortfolioHomePath(username)
   const encodedUsername = encodeURIComponent(username)
   const basePath = `/project/${encodedUsername}`
 
   const segments = useSelectedLayoutSegments()
-  const derivedSelection = useMemo(() => deriveSelectionFromSegments(segments), [segments])
+  const isShared = Boolean(share)
+  const derivedSelection = useMemo(() => deriveSelectionFromSegments(isShared ? [] : segments), [isShared, segments])
 
   const [activeTab, setActiveTab] = useState<'projects' | 'timeline'>(derivedSelection.tab)
   const [activeSection, setActiveSection] = useState(derivedSelection.section)
@@ -123,13 +125,13 @@ export default function ProjectShowcaseClient({ username, children }: ProjectSho
     }
   }, [derivedSelection.section, derivedSelection.tab])
 
-  const projectsAndTimeline = useProjectsAndTimeline(username)
-  const techStackConfig = useTechStackConfig(username)
-  const projects = projectsAndTimeline.projects
-  const timelineItems = projectsAndTimeline.timelineItems
+  const projectsAndTimeline = useProjectsAndTimeline(username, !isShared)
+  const techStackConfig = useTechStackConfig(username, !isShared)
+  const projects = share?.data.projects ?? projectsAndTimeline.projects
+  const timelineItems = share?.data.timeline ?? projectsAndTimeline.timelineItems
   const techStackStructure = useMemo(
-    () => techStackConfig.config?.categories ?? [],
-    [techStackConfig.config]
+    () => share?.data.tech_stacks.categories ?? techStackConfig.config?.categories ?? [],
+    [share, techStackConfig.config]
   )
 
   const profileData = useProfileData(username)
@@ -158,6 +160,7 @@ export default function ProjectShowcaseClient({ username, children }: ProjectSho
   }, [profileData.profile?.siteTitle, profileData.profile?.name])
 
   useEffect(() => {
+    if (isShared) return
     const checkUser = async () => {
       try {
         const response = await checkUsername(username)
@@ -187,7 +190,7 @@ export default function ProjectShowcaseClient({ username, children }: ProjectSho
     }
 
     checkUser()
-  }, [username])
+  }, [username, isShared])
 
   useEffect(() => {
     if (techStackStructure.length > 0) {
@@ -199,6 +202,11 @@ export default function ProjectShowcaseClient({ username, children }: ProjectSho
     (section: string, tabOverride?: 'projects' | 'timeline') => {
       const targetTab = tabOverride ?? activeTab
       setActiveTab(targetTab)
+
+      if (isShared) {
+        setActiveSection(section)
+        return
+      }
 
       if (targetTab === 'timeline') {
         if (section === 'all-timeline') {
@@ -242,13 +250,13 @@ export default function ProjectShowcaseClient({ username, children }: ProjectSho
       setActiveSection(section)
       router.push(`${basePath}/category/${encodeURIComponent(section)}`)
     },
-    [activeTab, basePath, homePath, router]
+    [activeTab, basePath, homePath, isShared, router]
   )
 
   useEffect(() => {
     if (activeTab !== 'projects') return
 
-    if (techStackConfig.loading) return
+    if (!isShared && techStackConfig.loading) return
 
     const staticSections = new Set(['all-projects', 'experience', 'about'])
     if (staticSections.has(activeSection)) return
@@ -257,20 +265,13 @@ export default function ProjectShowcaseClient({ username, children }: ProjectSho
     if (!allChildIds.includes(activeSection)) {
       handleSectionChange('all-projects', 'projects')
     }
-  }, [activeTab, activeSection, techStackStructure, handleSectionChange, techStackConfig.loading])
+  }, [activeTab, activeSection, techStackStructure, handleSectionChange, isShared, techStackConfig.loading])
 
   const handleTabChange = useCallback(
     (tab: 'projects' | 'timeline') => {
-      setActiveTab(tab)
-      if (tab === 'projects') {
-        setActiveSection('all-projects')
-        router.push(homePath)
-      } else {
-        setActiveSection('all-timeline')
-        router.push(`${basePath}/timeline`)
-      }
+      handleSectionChange(tab === 'projects' ? 'all-projects' : 'all-timeline', tab)
     },
-    [basePath, homePath, router]
+    [handleSectionChange]
   )
 
   const handleSidebarToggle = () => {
@@ -301,7 +302,7 @@ export default function ProjectShowcaseClient({ username, children }: ProjectSho
     )
   }
 
-  if (userStatus.loading || profileData.loading || projectsAndTimeline.loading || techStackConfig.loading) {
+  if (profileData.loading || (!isShared && (userStatus.loading || projectsAndTimeline.loading || techStackConfig.loading))) {
     return (
       <div className="flex min-h-[var(--portfolio-viewport-height)] items-center justify-center bg-background">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -362,6 +363,8 @@ export default function ProjectShowcaseClient({ username, children }: ProjectSho
         username={username}
         avatar={headerAvatar}
         displayName={headerDisplayName}
+        titleHref={share?.path}
+        onHomeClick={share ? () => handleTabChange('projects') : undefined}
       />
 
       <div className="flex flex-1">

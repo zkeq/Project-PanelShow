@@ -10,7 +10,7 @@ export interface ProjectsAndTimelineData {
   error: string | null;
 }
 
-export function useProjectsAndTimeline(username: string) {
+export function useProjectsAndTimeline(username: string, enabled = true) {
   const [data, setData] = useState<ProjectsAndTimelineData>({
     projects: [],
     timelineItems: [],
@@ -19,6 +19,7 @@ export function useProjectsAndTimeline(username: string) {
   });
 
   useEffect(() => {
+    if (!enabled) return;
     const fetchData = async () => {
       try {
         // 无需token的公开访问
@@ -61,7 +62,7 @@ export function useProjectsAndTimeline(username: string) {
     };
 
     fetchData();
-  }, [username]);
+  }, [username, enabled]);
 
   return data;
 }
