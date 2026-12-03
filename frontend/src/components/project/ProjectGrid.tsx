@@ -17,17 +17,19 @@ export default function ProjectGrid({
   username
 }: ProjectGridProps) {
   return (
-    <div className="grid gap-3 sm:gap-4 lg:gap-5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(365px, 1fr))' }}>
-      {projects.map((project, index) => (
-        <ProjectCard
-          key={project.id}
-          project={project}
-          expandedProjects={expandedProjects}
-          onToggleExpand={onToggleExpand}
-          index={index}
-          username={username}
-        />
-      ))}
+    <div className="@container">
+      <div className="grid grid-cols-1 gap-3 @min-[30rem]:grid-cols-2 @min-[45rem]:grid-cols-3 @min-[61rem]:grid-cols-4 sm:gap-4 lg:gap-5">
+        {projects.map((project, index) => (
+          <ProjectCard
+            key={project.id}
+            project={project}
+            expandedProjects={expandedProjects}
+            onToggleExpand={onToggleExpand}
+            index={index}
+            username={username}
+          />
+        ))}
+      </div>
     </div>
   )
 }
