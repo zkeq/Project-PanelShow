@@ -17,6 +17,8 @@ export function agentPublishPrompt({
 
   return `请协助维护 PanelShow 作品集。 ${action}
 
+根据当前任务选择需要执行的步骤，以下作品整理和发布要求适用于相应操作。
+
 接口规范：${apiOrigin}/api/agent/v1/schema
 发布 API：${apiOrigin}
 Agent SK：${key}
