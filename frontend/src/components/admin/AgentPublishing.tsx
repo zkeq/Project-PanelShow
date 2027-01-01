@@ -64,12 +64,14 @@ function errorMessage(error: unknown) {
 export function AgentPublishing({
   token,
   projectId = null,
+  create = false,
   onboarding = false,
   previewSite,
   onDismiss,
 }: {
   token: string;
   projectId?: string | null;
+  create?: boolean;
   onboarding?: boolean;
   previewSite?: string;
   onDismiss?: () => void;
@@ -98,6 +100,7 @@ export function AgentPublishing({
       key,
       site: targetSite,
       projectId,
+      create,
     });
   }
 
@@ -372,13 +375,13 @@ export function AgentOnboardingCard({ token }: { token: string }) {
   return show ? <AgentPublishing token={token} onboarding onDismiss={() => setShow(false)} /> : null;
 }
 
-export function AgentPublishingPage({ projectId }: { projectId: string | null }) {
+export function AgentPublishingPage({ projectId, create = false }: { projectId: string | null; create?: boolean }) {
   const token = useAuthStore((state) => state.token);
   const boundUsername = useAuthStore((state) => state.user?.bound_username);
   const previewSite = typeof window !== "undefined" && window.parent !== window ? boundUsername ?? "" : undefined;
   return (
     <div className={workspace.workspaceForm + " relative mx-auto max-w-4xl px-4 py-8"}>
-      {token && <AgentPublishing key={projectId ?? "create"} token={token} projectId={projectId} previewSite={previewSite} />}
+      {token && <AgentPublishing key={projectId ?? (create ? "create" : "general")} token={token} projectId={projectId} create={create} previewSite={previewSite} />}
     </div>
   );
 }

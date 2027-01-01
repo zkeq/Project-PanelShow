@@ -982,7 +982,7 @@ export function CreateProjectForm({ mode = 'create', projectId }: CreateProjectF
     : '完善作品集信息，以便在前端页面完整展示。';
   const submitButtonLabel = isEditMode ? '更新作品集' : '创建作品集';
   const submitButtonLoadingLabel = isEditMode ? '更新中…' : '创建中…';
-  const agentHref = isEditMode && projectId ? `/admin/agent?project=${encodeURIComponent(projectId)}` : '/admin/agent';
+  const agentHref = isEditMode && projectId ? `/admin/agent?project=${encodeURIComponent(projectId)}` : '/admin/agent?mode=create';
   const agentBanner = !projectError && <AgentWorkspaceCard href={agentHref} title={isEditMode ? '用 Agent 更新此作品' : '用 Agent 发布新作品'} description={isEditMode ? '工作台会将当前作品 ID 填进提示词。' : '复制提示词，让 Agent 从项目仓库整理作品并发布。'} />;
 
   if (isEditMode && projectLoading) {

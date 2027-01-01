@@ -5,17 +5,21 @@ export function agentPublishPrompt({
   key,
   site,
   projectId,
+  create = false,
 }: {
   apiOrigin: string;
   key: string;
   site: string;
   projectId: string | null;
+  create?: boolean;
 }) {
   const action = projectId
     ? `更新 ${site} 的现有作品 ${projectId}。先读取 ${apiOrigin}/api/projects/${encodeURIComponent(site)}/${encodeURIComponent(projectId)}。发布 JSON 必须包含 "project_id": ${JSON.stringify(projectId)}，其余字段只提交用户要求修改的内容。确认返回 operation 为 update 且 project_id 一致。`
-    : `维护 ${site} 的作品集。使用同一把 Agent SK 请求 ${apiOrigin}/api/projects/${encodeURIComponent(site)}?include_hidden=true，可读取全部作品（包括隐藏作品）。根据实际任务和接口规范操作，维护现有作品时填写 project_id。`;
+    : create
+      ? `为 ${site} 创建一个新的公开作品，发布 JSON 省略 project_id。请在本轮实际发布。`
+      : `维护 ${site} 的作品集。使用同一把 Agent SK 请求 ${apiOrigin}/api/projects/${encodeURIComponent(site)}?include_hidden=true，可读取全部作品（包括隐藏作品）。根据实际任务和接口规范操作，维护现有作品时填写 project_id。`;
 
-  return `请协助维护 PanelShow 作品集。 ${action}
+  return `${create ? "请阅读当前工作区的项目，把它整理成一份可公开展示的 PanelShow 技术作品。" : "请协助维护 PanelShow 作品集。"} ${action}
 
 根据当前任务选择需要执行的步骤，以下作品整理和发布要求适用于相应操作。
 
