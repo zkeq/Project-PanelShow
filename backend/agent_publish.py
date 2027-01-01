@@ -681,7 +681,7 @@ async def publish(
         )
         connection.execute(
             "UPDATE agent_keys SET request_key = ?, request_digest = ?, result = ?, revision = ? WHERE id = ?",
-            (request_key, request_digest, serialized_result, revision(project) if bound_target else None, key["id"]),
+            (request_key, request_digest, serialized_result, revision(project) if bound_target == target else key["revision"], key["id"]),
         )
         connection.executemany(
             "UPDATE agent_assets SET committed = 1 WHERE key_id = ? AND id = ?",
