@@ -13,9 +13,9 @@ export function agentPublishPrompt({
 }) {
   const action = projectId
     ? `更新 ${site} 的现有作品 ${projectId}。先读取 ${apiOrigin}/api/projects/${encodeURIComponent(site)}/${encodeURIComponent(projectId)}。发布 JSON 必须包含 "project_id": ${JSON.stringify(projectId)}，其余字段只提交用户要求修改的内容。确认返回 operation 为 update 且 project_id 一致。`
-    : `为 ${site} 创建一个新的公开作品，发布 JSON 省略 project_id。请在本轮实际发布。`;
+    : `维护 ${site} 的作品集。使用同一把 Agent SK 请求 ${apiOrigin}/api/projects/${encodeURIComponent(site)}?include_hidden=true，可读取全部作品（包括隐藏作品）。根据实际任务和接口规范操作，维护现有作品时填写 project_id。`;
 
-  return `请阅读当前工作区的项目，把它整理成一份可公开展示的 PanelShow 技术作品。 ${action}
+  return `请协助维护 PanelShow 作品集。 ${action}
 
 接口规范：${apiOrigin}/api/agent/v1/schema
 发布 API：${apiOrigin}
@@ -63,7 +63,7 @@ overview 必须是 20 个不同的项，每项填写 label、简短 value 和语
 
 发布范围包含截图且 Agent 具备截图能力时，先完成第 4 步的主动截图，再把通过检查的图片上传到对应图集。检查单张文件大小符合 schema 的 asset_upload.max_bytes，再向 reserve 接口发送 JSON，按文件填写 content_type 和实际字节数 size。使用响应中 upload.url 和 upload.headers，将原始文件以 PUT 直传腾讯云 COS，逐项带上签名所需的请求头。COS 请求无需 Agent SK。上传成功后，用同一把 SK 调用 complete 接口，再将已确认的 asset_id 填入对应图集。签名 URL 和 SK 都只用于对应请求，避免把它们写进作品说明或交付内容。
 
-使用上方的 SK 作为 Authorization: Bearer 凭证，调用 POST ${apiOrigin}/api/agent/v1/publish。同一把 SK 在七天内可新建、更新和上传图片。每次新提交使用新的 Idempotency-Key，同一笔超时重试沿用原键和原内容。
+使用上方的 SK 作为 Authorization: Bearer 凭证，调用 POST ${apiOrigin}/api/agent/v1/publish。同一把 SK 在七天内可读取本站全部作品、新建、更新和上传图片。每次新提交使用新的 Idempotency-Key，同一笔超时重试沿用原键和原内容。
 
 发布成功后，只用返回的 project_id 发起一次 GET ${apiOrigin}/api/projects/${encodeURIComponent(site)}/<project_id>，核对 JSON 中的 data.id 和 data.name，随后交付项目名和发布接口返回的公开链接。`;
 }

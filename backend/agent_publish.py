@@ -451,7 +451,12 @@ async def publication_schema() -> dict:
             "search_url_template": "https://api.iconify.design/search?query={keyword}",
         },
         "authorization": "Bearer <Agent SK>",
-        "key": {"valid_days": KEY_TTL // 86400, "reusable": True, "scope": "同一站点内新建、更新与图片上传"},
+        "key": {"valid_days": KEY_TTL // 86400, "reusable": True, "scope": "同一站点内读取全部作品（含隐藏作品）、新建、更新与图片上传"},
+        "projects": {
+            "list": "/api/projects/{site}?include_hidden=true",
+            "detail": "/api/projects/{site}/{project_id}",
+            "authorization": "Bearer <Agent SK>",
+        },
         "result_fields": ["project_id", "url", "operation"],
     }
 
@@ -618,9 +623,7 @@ async def publish(
             return json.loads(receipt["result"])
 
         site, bound_target = key["site"], key["target"]
-        if bound_target and payload.project_id and payload.project_id != bound_target:
-            raise HTTPException(403, "此密钥仅能更新绑定的作品")
-        target = bound_target or payload.project_id
+        target = payload.project_id or bound_target
         if target and payload.slug:
             raise HTTPException(422, "编辑作品时不能修改地址")
         if not target and not all(
@@ -647,7 +650,7 @@ async def publish(
         already_written = existing is not None and all(existing.get(name) == value for name, value in fields.items())
         if target and existing is None:
             raise HTTPException(404, "项目不存在")
-        if bound_target and not already_written and revision(existing) != key["revision"]:
+        if bound_target and target == bound_target and not already_written and revision(existing) != key["revision"]:
             raise HTTPException(409, "作品内容已变更，请重新生成编辑密钥")
         if not target and existing and not already_written:
             raise HTTPException(409, "作品已存在，请重新生成密钥")

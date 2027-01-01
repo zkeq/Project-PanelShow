@@ -75,6 +75,27 @@ def sample():
     }
 
 
+def test_agent_key_reads_only_its_own_hidden_projects(panelshow):
+    client, bind, db = panelshow
+    owner = bind("101", "owner-site")
+    other = bind("102", "other-site")
+    _, agent = issue(client, owner)
+    _, other_agent = issue(client, other)
+    db.write_json("owner-site", "projects.json", [
+        {"id": "visible", "name": "Visible"},
+        {"id": "hidden", "name": "Hidden", "hidden": True},
+    ])
+
+    public = client.get("/api/projects/owner-site")
+    assert [p["id"] for p in public.json()["data"]] == ["visible"]
+    response = client.get("/api/projects/owner-site?include_hidden=true", headers=agent)
+    assert response.status_code == 200
+    assert {p["id"] for p in response.json()["data"]} == {"visible", "hidden"}
+    assert response.headers["cache-control"] == "private, no-store"
+    assert client.get("/api/projects/owner-site?include_hidden=true", headers=other_agent).status_code == 403
+    assert client.get("/api/projects/owner-site?include_hidden=true", headers={"Authorization": "Bearer pps_sk_invalid"}).status_code == 401
+
+
 def reserve_image(client, agent):
     return client.post("/api/agent/v1/assets", headers=agent, json={"content_type": "image/png", "size": 33})
 
@@ -208,7 +229,7 @@ def test_same_site_key_creates_and_updates_by_project_id(panelshow):
     _, other_agent = issue(client, other)
     assert client.post(path, headers=other_agent, json=edited).status_code == 404
     _, legacy_agent = issue(client, owner, "original")
-    assert client.post(path, headers=legacy_agent, json={"project_id": new_id, "name": "Wrong project"}).status_code == 403
+    assert client.post(path, headers=legacy_agent, json={"project_id": new_id, "name": "Updated with legacy key"}).status_code == 200
 
     records = client.get("/api/projects/first-site").json()["data"]
     assert [record["id"] for record in records] == [new_id, "original"]

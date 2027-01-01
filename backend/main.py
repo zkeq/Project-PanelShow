@@ -38,6 +38,7 @@ import notifications
 import portfolio_share
 import workspace
 from agent_publish import router as agent_publish_router
+from agent_publish import authorized_key
 from db import parse_order_value
 
 app = FastAPI(title="极简JSON后端", version="2.0.0")
@@ -157,7 +158,14 @@ def project_list_visibility(
         scheme, _, token = credentials.partition(" ")
         if scheme.lower() != "bearer" or not token.strip():
             raise HTTPException(401, "查看隐藏作品需要登录", headers={"WWW-Authenticate": "Bearer"})
-        check_bound_username(auth.resolve_user_from_token(token.strip()), username)
+        token = token.strip()
+        if token.startswith("pps_sk_"):
+            with db.project_write() as connection:
+                key = authorized_key(connection, token)
+                if key["site"] != username:
+                    raise HTTPException(403, "只能管理绑定的用户数据")
+        else:
+            check_bound_username(auth.resolve_user_from_token(token), username)
         response.headers["Cache-Control"] = "private, no-store"
         response.headers["Vary"] = "Authorization"
     return include_hidden
